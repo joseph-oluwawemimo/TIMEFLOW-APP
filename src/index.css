@@ -1,0 +1,256 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Craze';
+  src: url('./assets/fonts/Craze.otf') format('opentype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: 'Inter', 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: #060A14;
+    color: #F8FAFC;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080D1A;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E2E4A;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2563EB;
+}
+
+.app-shell {
+  background-color: #060A14;
+  background-image: 
+    radial-gradient(circle at 15% 10%, rgba(37, 99, 235, 0.08), transparent 30rem),
+    radial-gradient(circle at 85% 90%, rgba(34, 197, 94, 0.04), transparent 25rem),
+    radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.6), transparent 50rem);
+  min-height: 100vh;
+  color: #F8FAFC;
+}
+
+/* Glass & Pro Dark Surfaces */
+.glass-panel {
+  background: rgba(17, 28, 49, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(30, 46, 74, 0.8);
+}
+
+.glass-surface {
+  background: rgba(11, 18, 32, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #1E2E4A;
+}
+
+.pro-card {
+  background-color: #0B1220;
+  border: 1px solid #1C2B48;
+  border-radius: 1.25rem;
+}
+
+.pro-card-hover {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pro-card-hover:hover {
+  border-color: rgba(37, 99, 235, 0.5);
+  box-shadow: 0 10px 30px -10px rgba(37, 99, 235, 0.25);
+  transform: translateY(-2px);
+}
+
+/* High-Impact Tabular Numerals & Glows */
+.font-craze-timer {
+  font-family: 'Craze', 'Oswald', Impact, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.timer-digits {
+  font-family: 'Craze', 'Oswald', Impact, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.02em;
+}
+
+.glow-blue { 
+  text-shadow: 0 0 35px rgba(37, 99, 235, 0.55), 0 0 70px rgba(37, 99, 235, 0.25); 
+}
+
+.glow-gold { 
+  text-shadow: 0 0 35px rgba(245, 176, 52, 0.6), 0 0 70px rgba(245, 176, 52, 0.3); 
+}
+
+.glow-red { 
+  text-shadow: 0 0 40px rgba(239, 68, 68, 0.7), 0 0 80px rgba(239, 68, 68, 0.35); 
+}
+
+.glow-thick-red {
+  color: #ff1a1a;
+  -webkit-text-stroke: 1.5px rgba(153, 27, 27, 0.9);
+  text-shadow: 0 0 28px rgba(255, 26, 26, 0.85), 0 0 65px rgba(220, 38, 38, 0.55);
+}
+
+.glow-green { 
+  text-shadow: 0 0 30px rgba(34, 197, 94, 0.55); 
+}
+
+/* Calm 1-Second Indicator Light Blink (not harsh fast strobe) */
+@keyframes tfLightBlink {
+  0%, 52% {
+    opacity: 1;
+    filter: brightness(1.08);
+  }
+  58%, 94% {
+    opacity: 0.14;
+    filter: brightness(0.75);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1.08);
+  }
+}
+
+.tf-light-blink {
+  animation: tfLightBlink 1s ease-in-out infinite;
+}
+
+/* Pulsing and Attention Rings */
+@keyframes ringPulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(37, 99, 235, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+
+.active-ring-pulse {
+  animation: ringPulse 2s infinite;
+}
+
+/* 3D Mechanical Flip Clock Styles & Keyframes */
+@keyframes flipTopFlap {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(-90deg);
+  }
+}
+
+@keyframes flipBottomFlap {
+  0% {
+    transform: rotateX(90deg);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+
+.flip-clock-perspective {
+  perspective: 900px;
+  -webkit-perspective: 900px;
+}
+
+.flip-card-anim-top {
+  animation: flipTopFlap 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  transform-origin: bottom;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-anim-bottom {
+  animation: flipBottomFlap 0.22s cubic-bezier(0.4, 0, 0.2, 1) 0.12s forwards;
+  transform-origin: top;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: rotateX(90deg);
+}
+
+@media print {
+  .app-shell aside,
+  .app-shell > header {
+    display: none !important;
+  }
+
+  .app-shell main {
+    padding-left: 0 !important;
+  }
+}
+/* Live output typography. Bounds keep large countdowns inside the safe area. */
+.tf-input { display: block; width: 100%; padding: .65rem .8rem; border: 1px solid #334155; border-radius: .65rem; background: #091122; color: #f1f5f9; }
+.tf-button { padding: .65rem .9rem; border: 1px solid #334155; border-radius: .7rem; background: #17253f; color: #f1f5f9; font-size: .85rem; font-weight: 700; }
+.tf-button:hover { background: #22385e; }
+.tf-button:disabled { opacity: .45; cursor: not-allowed; }
+.tf-display [data-tf-timer] { font-size: max(12px, min(calc(var(--tf-timer-base) * var(--tf-timer-scale)), var(--tf-timer-max-height), calc(var(--tf-timer-max-width) / var(--tf-digit-count) / .61))) !important; font-weight: var(--tf-timer-weight) !important; white-space: nowrap; line-height: 1 !important; }
+.tf-display [data-tf-title] { font-size: max(12px, min(calc(var(--tf-title-base) * var(--tf-title-scale)), 10vw)) !important; overflow-wrap: anywhere; max-width: 90vw; line-height: 1.12 !important; }
+.tf-display [data-tf-event-title] { font-size: max(10px, min(calc(var(--tf-event-base) * var(--tf-event-scale)), 5vw)) !important; overflow-wrap: anywhere; }
+/* The phone timer fills the display in landscape. Portrait devices rotate the
+   timer panel when the browser does not support screen.orientation.lock(). */
+.tf-phone-landscape-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+}
+.tf-phone-landscape-content {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+}
+@media (orientation: portrait) {
+  .tf-phone-landscape-content {
+    position: absolute;
+    left: 100vw;
+    top: 0;
+    width: 100vh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+  }
+}

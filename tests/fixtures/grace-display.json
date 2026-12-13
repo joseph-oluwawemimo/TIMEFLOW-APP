@@ -1,0 +1,19 @@
+{
+  "type": "SYNC_STATE",
+  "eventTitle": "Display allowance QA",
+  "currentSegmentName": "Extra allowance",
+  "currentSegmentType": "segment",
+  "timerStatus": "GRACE",
+  "remainingSeconds": -20,
+  "graceRemainingSeconds": 120,
+  "plannedDurationSeconds": 60,
+  "elapsedSeconds": 80,
+  "overtimeSeconds": 20,
+  "usedSeconds": 80,
+  "eventClockTime": "12:00:00 PM",
+  "displayMode": "full_confidence",
+  "nextSegmentName": "Next activity",
+  "upcomingSegments": [],
+  "scheduleHealth": { "status": "on_schedule", "diffSeconds": 20 },
+  "alarmIntensity": "medium"
+}

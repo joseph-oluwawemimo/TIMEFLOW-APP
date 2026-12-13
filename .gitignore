@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-electron/
+.gradle_cache/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+ios/App/Pods/
+qa-profile/
+tmp/
+output/
+*.log
+*.tmp
+verify_*.txt
+build_apk.ps1

@@ -1,0 +1,86 @@
+{
+  "name": "timeflow-app",
+  "private": true,
+  "version": "1.6.0",
+  "description": "TIMEFLOW - Precision Event Timing & Production Control System",
+  "author": "TIMEFLOW",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "test": "node verifyAll.mjs && node verifyRuntime.mjs && node tests/qa_changes.mjs && node verifyProgramme.mjs && node tests/clock_schedule_manager.mjs && node verifyRelay.mjs && node tests/subsegment_intelligence.mjs && node tests/offline_planner.mjs && node tests/display_sync_ordering.mjs && node tests/live_session_remote.mjs && node tests/phone_relay.mjs && node tests/background_pulse.mjs && node tests/updater_contracts.mjs && node tests/storage_durable_contracts.mjs && node tests/flip_and_subtract_timer.mjs && node tests/craze_timer_phases_and_emergency.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "electron:dev": "electron .",
+    "electron:build": "npm run build && electron-builder --win",
+    "pack:win": "npm run build && electron-builder --win --dir"
+  },
+  "build": {
+    "appId": "com.timeflow.desktop",
+    "productName": "TIMEFLOW",
+    "copyright": "Copyright © 2026 TIMEFLOW",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "src/assets/**/*"
+    ],
+    "win": {
+      "icon": "src/assets/timeflow.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName} Setup.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "joseph-oluwawemimo",
+        "repo": "TIMEFLOW-APP"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TIMEFLOW — Control The Flow Of Time",
+      "installerIcon": "src/assets/timeflow.ico",
+      "uninstallerIcon": "src/assets/timeflow.ico",
+      "installerHeaderIcon": "src/assets/timeflow.ico",
+      "differentialPackage": true
+    }
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/cli": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/ios": "^8.6.0",
+    "clsx": "^2.1.1",
+    "electron-updater": "^6.8.9",
+    "lucide-react": "^0.475.0",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^44.4.5",
+    "electron-builder": "^26.15.3",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}
