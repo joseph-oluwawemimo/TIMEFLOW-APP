@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { ArrowUpCircle, Download, RefreshCw, X } from 'lucide-react';
 import { DesktopBridge, UpdateStatusData } from '../../services/desktopBridge';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/joseph-oluwawemimo/TIMEFLOW-APP/releases/latest';
 const GITHUB_RELEASES_PAGE = 'https://github.com/joseph-oluwawemimo/TIMEFLOW-APP/releases/latest';
 

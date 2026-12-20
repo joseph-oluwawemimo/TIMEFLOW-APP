@@ -332,8 +332,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
               <button
                 onClick={() => TimerEngine.setRunMode('approval')}
                 className={`px-3 py-1 rounded-lg font-bold transition-all ${session.runMode === 'approval'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
                   }`}
               >
                 Approval Mode
@@ -341,8 +341,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
               <button
                 onClick={() => TimerEngine.setRunMode('continuous')}
                 className={`px-3 py-1 rounded-lg font-bold transition-all ${session.runMode === 'continuous'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
                   }`}
               >
                 Continuous Auto
@@ -358,8 +358,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                 key={mode}
                 onClick={() => mode === 'continue' ? TimerEngine.setScheduleMode(mode) : setPolicyDialog(mode)}
                 className={`px-2 py-0.5 rounded capitalize text-[11px] font-semibold transition-colors ${session.scheduleMode === mode
-                    ? 'bg-[#1E2E4A] text-blue-400 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#1E2E4A] text-blue-400 border border-blue-500/30'
+                  : 'text-slate-400 hover:text-slate-200'
                   }`}
               >
                 {mode}
@@ -467,13 +467,12 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
         {/* ======================================================== */}
         <div className="lg:col-span-8 space-y-5">
           {/* Main Pro Stage Card */}
-          <div className={`relative overflow-hidden rounded-[26px] border border-[#1C2B48] p-5 sm:p-7 shadow-2xl flex flex-col justify-between min-h-[360px] transition-colors duration-300 ${
-            derived.phase === 'TIME_UP_BLINK' || derived.phase === 'EXTRA_TIME_BLINK'
+          <div className={`relative overflow-hidden rounded-[26px] border border-[#1C2B48] p-5 sm:p-7 shadow-2xl flex flex-col justify-between min-h-[360px] transition-colors duration-300 ${derived.phase === 'TIME_UP_BLINK' || derived.phase === 'EXTRA_TIME_BLINK'
               ? 'bg-[#1A0404]'
               : derived.phase === 'COUNTDOWN' && !session.isPaused
-              ? 'bg-[#021A42]'
-              : 'bg-black'
-          }`}>
+                ? 'bg-[#021A42]'
+                : 'bg-black'
+            }`}>
             {/* Top row: CURRENTLY (left) + ON TIME status pill (right) */}
             <div className="flex items-center justify-between w-full">
               <span className="text-xs font-extrabold uppercase tracking-[0.25em] text-slate-400">
@@ -481,16 +480,14 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
               </span>
 
               {/* Status Pill Badge */}
-              <div className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-extrabold uppercase tracking-wider ${
-                isTimeUp
+              <div className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-xs font-extrabold uppercase tracking-wider ${isTimeUp
                   ? 'bg-red-950/60 border-red-500/50 text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.25)]'
                   : isGrace || isPaused
-                  ? 'bg-amber-950/50 border-amber-500/40 text-amber-300'
-                  : 'bg-[#051E17] border-[#10B981]/40 text-[#22C55E] shadow-[0_0_12px_rgba(34,197,94,0.2)]'
-              }`}>
-                <span className={`w-2 h-2 rounded-full animate-pulse ${
-                  isTimeUp ? 'bg-red-500' : isGrace || isPaused ? 'bg-amber-400' : 'bg-[#22C55E]'
-                }`} />
+                    ? 'bg-amber-950/50 border-amber-500/40 text-amber-300'
+                    : 'bg-[#051E17] border-[#10B981]/40 text-[#22C55E] shadow-[0_0_12px_rgba(34,197,94,0.2)]'
+                }`}>
+                <span className={`w-2 h-2 rounded-full animate-pulse ${isTimeUp ? 'bg-red-500' : isGrace || isPaused ? 'bg-amber-400' : 'bg-[#22C55E]'
+                  }`} />
                 <span>
                   {isTimeUp
                     ? 'OVERTIME'
@@ -665,8 +662,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                   else TimerEngine.pauseTimer();
                 }}
                 className={`py-4 px-5 rounded-2xl text-sm font-extrabold tracking-wider uppercase transition-all flex items-center justify-center gap-2 border shadow-lg ${session.isPaused
-                    ? 'bg-[#111C31] hover:bg-[#182642] text-emerald-400 border-emerald-500/40'
-                    : 'bg-[#111C31] hover:bg-[#182642] text-slate-200 hover:text-white border-[#1E2E4A]'
+                  ? 'bg-[#111C31] hover:bg-[#182642] text-emerald-400 border-emerald-500/40'
+                  : 'bg-[#111C31] hover:bg-[#182642] text-slate-200 hover:text-white border-[#1E2E4A]'
                   }`}
               >
                 {session.isPaused ? (
@@ -729,8 +726,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                   type="button"
                   onClick={() => TimerEngine.nextSegment()}
                   className={`sm:col-span-2 py-4 px-6 rounded-2xl text-sm font-black tracking-wider uppercase transition-all transform hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-3 ${session.runMode === 'approval' && isTimeUp
-                      ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-[0_0_30px_rgba(217,119,6,0.6)]'
-                      : 'bg-[#2563EB] hover:bg-blue-600 text-white shadow-[0_0_30px_rgba(37,99,235,0.4)]'
+                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-[0_0_30px_rgba(217,119,6,0.6)]'
+                    : 'bg-[#2563EB] hover:bg-blue-600 text-white shadow-[0_0_30px_rgba(37,99,235,0.4)]'
                     }`}
                 >
                   {session.runMode === 'approval' && isTimeUp ? (
@@ -760,9 +757,8 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                   <button
                     type="button"
                     onClick={() => TimerEngine.configureEmergencyLoop({ enabled: !session.emergencyLoopEnabled, mode: session.emergencyLoopMode || 'approval' })}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black uppercase transition-colors ${
-                      session.emergencyLoopEnabled ? 'bg-blue-600 text-white shadow-md' : 'bg-[#111C31] border border-[#1E2E4A] text-slate-300 hover:text-white'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black uppercase transition-colors ${session.emergencyLoopEnabled ? 'bg-blue-600 text-white shadow-md' : 'bg-[#111C31] border border-[#1E2E4A] text-slate-300 hover:text-white'
+                      }`}
                   >
                     <Repeat className="w-3.5 h-3.5" />
                     <span>Loop: {session.emergencyLoopEnabled ? `ON (#${session.emergencyLoopTurnNumber || 1})` : 'OFF'}</span>
@@ -894,14 +890,14 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                       onDrop={(e) => {
                         e.preventDefault();
                         if (isUpcoming && draggedUpcomingId && draggedUpcomingId !== item.id) {
-                          try { TimerEngine.reorderUpcomingItemsInline(draggedUpcomingId, item.id); } catch {}
+                          try { TimerEngine.reorderUpcomingItemsInline(draggedUpcomingId, item.id); } catch { }
                         }
                         setDraggedUpcomingId(null);
                       }}
                       onDragEnd={() => setDraggedUpcomingId(null)}
                       className={`relative rounded-xl transition-all p-3 ${isCurrent
-                          ? 'bg-[#0E1B33] border border-blue-500/50 shadow-[0_0_15px_rgba(37,99,235,0.18)]'
-                          : isUpcoming
+                        ? 'bg-[#0E1B33] border border-blue-500/50 shadow-[0_0_15px_rgba(37,99,235,0.18)]'
+                        : isUpcoming
                           ? 'bg-[#0C1526] border border-[#1E2E4A]/80 hover:border-blue-500/40'
                           : 'bg-[#080F1D]/60 border border-transparent opacity-75'
                         }`}

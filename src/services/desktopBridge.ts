@@ -96,7 +96,7 @@ export const DesktopBridge = {
         console.warn('Failed to get app version from desktopAPI:', err);
       }
     }
-    return '1.6.0';
+    return '1.7.0';
   },
 
   async checkForUpdates(): Promise<{ success: boolean; message?: string }> {
