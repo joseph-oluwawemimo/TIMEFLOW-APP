@@ -25,7 +25,10 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "src/assets/**/*"
+      "src/assets/**/*",
+      "!node_modules/@capacitor/android{,/**/*}",
+      "!node_modules/@capacitor/ios{,/**/*}",
+      "!node_modules/@capacitor/cli{,/**/*}"
     ],
     "win": {
       "icon": "src/assets/timeflow.ico",
