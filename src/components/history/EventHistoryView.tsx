@@ -16,6 +16,7 @@ import { createRevisedPreset } from '../../services/revisedPreset';
 export const EventHistoryView: React.FC = () => {
   const [history, setHistory] = useState<EventRecord[]>([]);
   const [selectedRecord, setSelectedRecord] = useState<EventRecord | null>(null);
+  const [groupLoopedTurns, setGroupLoopedTurns] = useState<boolean>(false);
   const [presetSaved, setPresetSaved] = useState(false);
   const [presetError, setPresetError] = useState('');
 
@@ -214,12 +215,37 @@ export const EventHistoryView: React.FC = () => {
             {/* SEGMENT PERFORMANCE TABLE */}
             <div className="p-5 rounded-2xl bg-[#111C31] border border-[#1E2E4A] space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-white tracking-wide uppercase">
-                  Segment-By-Segment Execution Performance
-                </h2>
-                <span className="text-[11px] font-mono text-slate-400">
-                  Approval Mode Extra Time Logged & Verified
-                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-white tracking-wide uppercase">
+                    Segment-By-Segment Execution Performance
+                  </h2>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    Approval Mode Extra Time Logged & Verified
+                  </span>
+                </div>
+
+                {selectedRecord.segmentRecords.some(seg => Boolean(seg.loopGroupId)) && (
+                  <div className="inline-flex items-center gap-1 rounded-xl bg-[#091122] border border-[#1E2E4A] p-1 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setGroupLoopedTurns(false)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        !groupLoopedTurns ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Show Every Turn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGroupLoopedTurns(true)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        groupLoopedTurns ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Combine Looped Turns
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="overflow-x-auto">
@@ -237,14 +263,52 @@ export const EventHistoryView: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1E2E4A]/60">
-                    {selectedRecord.segmentRecords.map((seg, idx) => {
-                      const isOver = seg.difference > 0;
-                      const isUnder = seg.difference < 0;
+                    {(() => {
+                      const rows = (() => {
+                        if (!groupLoopedTurns) return selectedRecord.segmentRecords;
+                        const grouped: typeof selectedRecord.segmentRecords = [];
+                        const seenGroups = new Map<string, number>();
+                        for (const seg of selectedRecord.segmentRecords) {
+                          if (!seg.loopGroupId) {
+                            grouped.push(seg);
+                            continue;
+                          }
+                          const existingIdx = seenGroups.get(seg.loopGroupId);
+                          if (existingIdx === undefined) {
+                            seenGroups.set(seg.loopGroupId, grouped.length);
+                            grouped.push({ ...seg, loopTurnNumber: 1 });
+                          } else {
+                            const prev = grouped[existingIdx];
+                            const turnCount = (prev.loopTurnNumber || 1) + 1;
+                            grouped[existingIdx] = {
+                              ...prev,
+                              loopTurnNumber: turnCount,
+                              plannedDuration: prev.plannedDuration + seg.plannedDuration,
+                              actualDuration: prev.actualDuration + seg.actualDuration,
+                              difference: prev.difference + seg.difference,
+                              graceGranted: prev.graceGranted + seg.graceGranted,
+                              approvalExtraTime: (prev.approvalExtraTime || 0) + (seg.approvalExtraTime || 0),
+                              extraTimeUsed: (prev.extraTimeUsed || 0) + (seg.extraTimeUsed || 0)
+                            };
+                          }
+                        }
+                        return grouped.map(item =>
+                          item.loopGroupId && (item.loopTurnNumber || 0) > 1
+                            ? { ...item, name: `${item.name} (${item.loopTurnNumber} turns combined)` }
+                            : item
+                        );
+                      })();
+                      return rows.map((seg, idx) => {
+                        const isOver = seg.difference > 0;
+                        const isUnder = seg.difference < 0;
+                        const displayName = !groupLoopedTurns && seg.loopTurnNumber
+                          ? `${seg.name} (Turn #${seg.loopTurnNumber})`
+                          : seg.name;
 
-                      return (
-                        <tr key={idx} className="hover:bg-[#152238]/40 transition-colors">
-                          <td className="py-3 font-medium text-white">
-                            <div>{seg.name}</div>
+                        return (
+                          <tr key={idx} className="hover:bg-[#152238]/40 transition-colors">
+                            <td className="py-3 font-medium text-white">
+                              <div>{displayName}</div>
                             {!!seg.preTrackingSeconds && <div className="text-[11px] text-amber-300">Joined after {formatDurationHuman(seg.preTrackingSeconds)} already used. Actual shows time measured by TIMEFLOW.</div>}
                             {seg.speakerName && (
                               <div className="text-[11px] text-slate-500">Speaker: {seg.speakerName}</div>
@@ -288,10 +352,11 @@ export const EventHistoryView: React.FC = () => {
                             }`}>
                               {seg.status.replace('_', ' ')}
                             </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>

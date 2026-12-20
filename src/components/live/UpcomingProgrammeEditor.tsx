@@ -17,7 +17,21 @@ export function UpcomingProgrammeEditor({ state, onApply, onClose }: {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dragId, setDragId] = useState<string | null>(null);
   const update = (id: string, patch: Partial<Row>) => { setReview(false); setRows(value => value.map(row => row.id === id ? { ...row, ...patch } : row)); };
+  const dropOn = (targetId: string) => {
+    if (!dragId || dragId === targetId) return;
+    const fromIdx = rows.findIndex(r => r.id === dragId);
+    const toIdx = rows.findIndex(r => r.id === targetId);
+    if (fromIdx < 0 || toIdx < 0 || rows[fromIdx].parentIds.join('/') !== rows[toIdx].parentIds.join('/')) return;
+    setReview(false);
+    setRows(value => {
+      const next = [...value];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
   const move = (index: number, step: number) => {
     const other = rows[index + step];
     if (!other || rows[index].parentIds.join('/') !== other.parentIds.join('/')) return;
@@ -54,7 +68,8 @@ export function UpcomingProgrammeEditor({ state, onApply, onClose }: {
       <header className="border-b border-white/10 p-5"><h2 className="text-xl font-black">Edit upcoming programme</h2><p className="mt-1 text-sm text-slate-300">Current and completed activities stay locked. These edits affect this run only.</p></header>
       <div className="overflow-y-auto p-4 space-y-3">
         {!rows.length && <p className="text-sm text-amber-200">No upcoming activities remain. Use Insert activity if a new item is needed.</p>}
-        {rows.map((row, index) => <div key={row.id} className="grid gap-2 rounded-2xl border border-slate-700 bg-[#111f38] p-3 sm:grid-cols-[1fr_145px]">
+        {rows.map((row, index) => <div key={row.id} draggable onDragStart={() => setDragId(row.id)} onDragOver={e => { if (dragId && dragId !== row.id) e.preventDefault(); }} onDrop={e => { e.preventDefault(); dropOn(row.id); setDragId(null); }} onDragEnd={() => setDragId(null)} className="grid gap-2 rounded-2xl border border-slate-700 bg-[#111f38] p-3 sm:grid-cols-[24px_1fr_145px] cursor-grab active:cursor-grabbing">
+          <div className="hidden sm:flex items-center justify-center text-slate-500 select-none" title="Drag to reorder">⋮⋮</div>
           <div className="space-y-2"><label className="block text-xs text-slate-300">Activity title<input aria-label={`Title ${index + 1}`} className="tf-input mt-1" maxLength={160} value={row.name} onChange={event => update(row.id, { name: event.target.value })} /></label>
             <label className="block text-xs text-slate-300">Person in charge<input aria-label={`Person in charge ${index + 1}`} className="tf-input mt-1" maxLength={120} value={row.personInCharge} onChange={event => update(row.id, { personInCharge: event.target.value })} /></label></div>
           <div className="space-y-2"><label className="block text-xs text-slate-300">Duration MM:SS<input aria-label={`Duration ${index + 1}`} className="tf-input mt-1 font-mono" value={row.duration} onChange={event => update(row.id, { duration: event.target.value })} /></label>

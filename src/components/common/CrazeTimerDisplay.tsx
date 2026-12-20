@@ -2,22 +2,36 @@ import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { DerivedTimerDisplay } from '../../utils/timerPhase';
 
-export const CrazeGlyphText: React.FC<{ value: string; className?: string }> = ({ value, className = '' }) => {
+export const StageTimerGlyphText: React.FC<{ value: string; className?: string }> = ({ value, className = '' }) => {
   return (
-    <span className={`font-craze-timer inline-flex items-baseline justify-center whitespace-nowrap ${className}`}>
+    <span className={`font-stage-timer tf-timer-tall whitespace-nowrap font-black ${className}`}>
       {Array.from(value).map((ch, idx) => {
         if (ch === ':') {
           return (
-            <span key={idx} className="inline-flex items-center justify-center w-[0.28em] text-center">
+            <span key={idx} className="inline-flex items-center justify-center w-[0.26em] text-center -translate-y-[0.04em]">
               :
             </span>
           );
         }
+        if (ch === '-' || ch === '−') {
+          return (
+            <span key={idx} className="inline-flex items-center justify-center w-[0.42em] text-center -translate-y-[0.04em]">
+              -
+            </span>
+          );
+        }
+        if (ch === '+') {
+          return (
+            <span key={idx} className="inline-flex items-center justify-center w-[0.48em] text-center -translate-y-[0.04em]">
+              +
+            </span>
+          );
+        }
         if (ch === ' ') {
-          return <span key={idx} className="inline-block w-[0.3em]" />;
+          return <span key={idx} className="inline-block w-[0.25em]" />;
         }
         return (
-          <span key={idx} className="inline-flex items-center justify-center w-[0.64em] text-center">
+          <span key={idx} className="inline-flex items-center justify-center min-w-[0.58em] text-center">
             {ch}
           </span>
         );
@@ -26,14 +40,16 @@ export const CrazeGlyphText: React.FC<{ value: string; className?: string }> = (
   );
 };
 
-interface CrazeTimerDisplayProps {
+export const CrazeGlyphText = StageTimerGlyphText;
+
+interface StageTimerDisplayProps {
   derived: DerivedTimerDisplay;
   variant?: 'control' | 'stage' | 'phone-portrait' | 'phone-landscape' | 'obs-full' | 'obs-compact' | 'node';
   useAppearanceVar?: boolean;
   className?: string;
 }
 
-export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
+export const StageTimerDisplay: React.FC<StageTimerDisplayProps> = ({
   derived,
   variant = 'control',
   useAppearanceVar = false,
@@ -46,20 +62,20 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
   const timerSizeClass = useAppearanceVar
     ? ''
     : variant === 'stage' || variant === 'obs-full'
-    ? 'text-[23vw] sm:text-[21vw] md:text-[19vw] leading-[0.88]'
+    ? 'text-[clamp(6rem,26vw,44vh)] leading-[0.86]'
     : variant === 'phone-landscape'
-    ? 'text-[clamp(4.8rem,22vh,11rem)] leading-[0.88]'
+    ? 'text-[clamp(4.8rem,24vh,12rem)] leading-[0.88]'
     : variant === 'phone-portrait'
     ? 'text-[22vw] sm:text-[6.5rem] leading-[0.9]'
     : variant === 'obs-compact'
     ? 'text-3xl sm:text-4xl leading-none'
     : variant === 'node'
     ? 'text-7xl sm:text-8xl leading-none'
-    : 'text-[16vw] sm:text-[12vw] lg:text-[9.5rem] leading-[0.9]';
+    : 'text-[clamp(4.5rem,13vw,10.5rem)] leading-[0.88]';
 
   const titleScaleClass =
     variant === 'stage' || variant === 'obs-full'
-      ? 'text-[8vw] sm:text-[7vw] md:text-[6.5vw] leading-[0.95]'
+      ? 'text-[9vw] sm:text-[8vw] md:text-[7vw] leading-[0.95]'
       : variant === 'phone-landscape'
       ? 'text-[clamp(2.6rem,11vh,5.5rem)] leading-[0.95]'
       : variant === 'phone-portrait'
@@ -72,12 +88,12 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
     return (
       <div className={`flex flex-col items-center justify-center text-center select-none ${className}`}>
         <div className="inline-flex items-center gap-2 rounded-full bg-red-600/20 border border-red-500/60 px-5 py-1.5 mb-3 shadow-[0_0_25px_rgba(239,68,68,0.45)]">
-          <span className="font-craze-timer text-xl sm:text-3xl md:text-4xl font-black tracking-wider text-red-400">
+          <span className="font-stage-timer text-xl sm:text-3xl md:text-4xl font-black tracking-wider text-red-400">
             TIME UP
           </span>
         </div>
         <div
-          className={`font-craze-timer font-black uppercase tracking-wider text-white drop-shadow-[0_0_30px_rgba(245,176,52,0.5)] ${titleScaleClass}`}
+          className={`font-stage-timer font-black uppercase tracking-tight text-white drop-shadow-[0_0_30px_rgba(245,176,52,0.5)] ${titleScaleClass}`}
         >
           END OF EVENT
         </div>
@@ -95,7 +111,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
       <div className={`flex flex-col items-center justify-center text-center select-none ${className}`}>
         <div
           data-tf-timer={useAppearanceVar ? true : undefined}
-          className={`font-craze-timer font-black uppercase tracking-wider glow-thick-red tf-light-blink ${titleScaleClass}`}
+          className={`font-stage-timer font-black uppercase tracking-tight glow-thick-red tf-light-blink ${titleScaleClass}`}
         >
           TIME UP
         </div>
@@ -136,7 +152,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
             data-tf-timer={useAppearanceVar ? true : undefined}
             className={`glow-thick-red font-black ${timerSizeClass}`}
           >
-            <CrazeGlyphText value={digits} />
+            <StageTimerGlyphText value={digits} />
           </div>
         </div>
         {!isCompact && subHeadline && (
@@ -153,7 +169,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
     return (
       <div className={`flex flex-col items-center justify-center text-center select-none ${className}`}>
         <div
-          className={`font-craze-timer font-black uppercase tracking-[0.12em] ${
+          className={`font-stage-timer font-black uppercase tracking-[0.08em] ${
             isCompact ? 'text-xs' : 'text-2xl sm:text-4xl md:text-5xl mb-1'
           } ${isCritical ? 'text-[#FF3B30] glow-red' : 'text-[#F5B034] glow-gold'}`}
         >
@@ -165,7 +181,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
             isCritical ? 'text-[#FF2424] glow-thick-red' : 'text-[#F5B034] glow-gold'
           }`}
         >
-          <CrazeGlyphText value={digits} />
+          <StageTimerGlyphText value={digits} />
         </div>
       </div>
     );
@@ -176,7 +192,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
     phase === 'GRACE'
       ? 'text-[#F5B034] glow-gold'
       : phase === 'PAUSED'
-      ? 'text-amber-300/90'
+      ? 'text-slate-100'
       : derived.isDanger
       ? 'text-[#EF4444] glow-red'
       : 'text-white';
@@ -189,7 +205,7 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
         </div>
       )}
       {phase === 'PAUSED' && !isCompact && (
-        <div className="mb-2 px-4 py-1 rounded-full bg-slate-800/90 border border-amber-400/40 text-xs sm:text-sm font-black uppercase tracking-[0.22em] text-amber-300">
+        <div className="mb-2 px-4 py-1 rounded-full bg-white/10 border border-white/25 text-xs sm:text-sm font-black uppercase tracking-[0.22em] text-amber-300">
           {headline}
         </div>
       )}
@@ -197,8 +213,10 @@ export const CrazeTimerDisplay: React.FC<CrazeTimerDisplayProps> = ({
         data-tf-timer={useAppearanceVar ? true : undefined}
         className={`font-black ${numeralColorClass} ${shouldBlink ? 'tf-light-blink' : ''} ${timerSizeClass}`}
       >
-        <CrazeGlyphText value={digits} />
+        <StageTimerGlyphText value={digits} />
       </div>
     </div>
   );
 };
+
+export const CrazeTimerDisplay = StageTimerDisplay;

@@ -8,7 +8,7 @@ try {
   PACKAGE_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version || '1.6.0';
 } catch { }
 const PREFIX = '/__timeflow/remote';
-const permittedActions = new Set(['PAUSE', 'RESUME', 'NEXT_EVENT', 'SKIP_EVENT', 'RESTART_EVENT', 'STOP', 'SET_RUN_MODE', 'ADD_TIME', 'SET_REMAINING', 'INSERT_ACTIVITY', 'JOIN_ACTIVITY', 'EDIT_UPCOMING', 'APPLY_REBALANCE', 'SHIFT_TARGET', 'SET_SCHEDULE_MODE', 'SAVE_DRAFT', 'CREATE_PROGRAMME', 'PROPOSE_HANDOFF', 'CLAIM_TAKEOVER', 'START_EMERGENCY_NEXT', 'DISMISS_END_HOLD']);
+const permittedActions = new Set(['PAUSE', 'RESUME', 'NEXT_EVENT', 'SKIP_EVENT', 'RESTART_EVENT', 'STOP', 'SET_RUN_MODE', 'ADD_TIME', 'SET_REMAINING', 'INSERT_ACTIVITY', 'JOIN_ACTIVITY', 'EDIT_UPCOMING', 'APPLY_REBALANCE', 'SHIFT_TARGET', 'SET_SCHEDULE_MODE', 'SAVE_DRAFT', 'CREATE_PROGRAMME', 'PROPOSE_HANDOFF', 'CLAIM_TAKEOVER', 'START_EMERGENCY_NEXT', 'DISMISS_END_HOLD', 'TOGGLE_EMERGENCY_LOOP', 'ADVANCE_EMERGENCY_LOOP', 'COMPLETE_EVENT']);
 const managerActions = new Set(['EDIT_UPCOMING', 'APPLY_REBALANCE', 'SHIFT_TARGET', 'SET_SCHEDULE_MODE', 'SAVE_DRAFT', 'CREATE_PROGRAMME', 'PROPOSE_HANDOFF', 'CLAIM_TAKEOVER', 'START_EMERGENCY_NEXT']);
 function validateLiveHandoff(session, fail) {
   if (!session || typeof session !== 'object' || typeof session.sessionId !== 'string' || !session.sessionId || typeof session.eventName !== 'string' || !session.eventName.trim() || !Array.isArray(session.items) || !session.items.length) {

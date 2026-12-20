@@ -15,13 +15,16 @@ import {
   Calculator,
   Sliders,
   Volume2,
-  Bell
+  Bell,
+  Sparkles,
+  GripVertical,
+  ListPlus
 } from 'lucide-react';
 import { EventModel, ProgrammeItem, ProgrammeItemType, BellTone, PerEventSoundMode, PerEventVoiceMode, RunMode } from '../../types';
 import { StorageService } from '../../services/storage';
 import { AudioEngine } from '../../services/audioEngine';
 import { formatDurationHuman } from '../../utils/timeFormatters';
-import { calculateTotalPlannedSeconds, countTotalSegments, flattenProgrammeTree, moveItemInArray } from '../../utils/treeFlattener';
+import { calculateTotalPlannedSeconds, countTotalSegments, flattenProgrammeTree, moveItemInArray, applyHierarchyDrop, DragHierarchyIntent, HierarchyOverflowDetails } from '../../utils/treeFlattener';
 import { findProgrammeItem, findProgrammeParent, remainingChildBudget, validateProgrammeBudget } from '../../services/programmeBudget';
 import { normalizeClock, resolveClockWindow, summarizeBudget } from '../../services/clockSchedule';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -29,6 +32,8 @@ import { TimeAllocationCalculatorModal } from '../calculator/TimeAllocationCalcu
 import { RingingTonePicker } from '../common/RingingTonePicker';
 import { RingingToneService } from '../../services/ringingToneService';
 import { ProgrammeExportModal } from '../programme/ProgrammeExportModal';
+import { ClockTimeInput } from '../common/ClockTimeInput';
+import { SmartProgrammeImportModal } from './SmartProgrammeImportModal';
 
 interface ProgrammeBuilderProps {
   initialEvent?: EventModel | null;
@@ -104,12 +109,17 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
   const [isDiscardModalOpen, setIsDiscardModalOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [isSmartImportOpen, setIsSmartImportOpen] = useState(false);
+  const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
+  const [dragStartX, setDragStartX] = useState<number>(0);
+  const [dragIntent, setDragIntent] = useState<DragHierarchyIntent>('reorder');
+  const [hierarchyOverflowModal, setHierarchyOverflowModal] = useState<HierarchyOverflowDetails | null>(null);
 
   const [startTime, setStartTime] = useState<string>(initialEvent?.startTime || '');
   const [targetEndTime, setTargetEndTime] = useState<string>(initialEvent?.targetEndTime || '');
-  const [latestEndTime, setLatestEndTime] = useState<string>(initialEvent?.latestEndTime || '');
   const [targetEndNextDay, setTargetEndNextDay] = useState(Boolean(initialEvent?.targetEndNextDay));
-  const [latestEndNextDay, setLatestEndNextDay] = useState(Boolean(initialEvent?.latestEndNextDay));
+  const [clockFormat, setClockFormat] = useState<'12h' | '24h'>('12h');
   const [intelligenceNotice, setIntelligenceNotice] = useState<string | null>(null);
 
   const showNotice = (msg: string) => {
@@ -136,7 +146,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
         const newItem: ProgrammeItem = {
           id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
           type,
-          name: type === 'transition' ? 'Sub Transition' : 'Sub-Segment',
+          name: type === 'transition' ? 'Sub-Transition' : 'Sub-Activity',
           plannedDuration: Math.min(300, remaining),
           isFlexible: type === 'transition',
           warningThreshold: 0,
@@ -233,6 +243,82 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
     setItemToDelete(null);
   };
 
+  const handleAddNextAfter = (afterId: string, type: ProgrammeItemType = 'segment') => {
+    const parent = findParentOfItem(items, afterId);
+    if (parent) {
+      const remaining = remainingChildBudget(parent);
+      if (remaining <= 0) {
+        showNotice(`Cannot insert another sub-activity under “${parent.name}”: its ${formatDurationHuman(parent.plannedDuration)} allowance is full.`);
+        return;
+      }
+      const newChild: ProgrammeItem = {
+        id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        type,
+        name: 'New Sub-Activity',
+        plannedDuration: Math.min(300, remaining),
+        isFlexible: type === 'transition',
+        warningThreshold: 0,
+        soundMode: 'bell_only',
+        bellTone: 'mechanical_ringer',
+        voiceMode: 'tts'
+      };
+      const insertChild = (list: ProgrammeItem[]): ProgrammeItem[] => list.map(it => {
+        if (it.id === parent.id && it.children) {
+          const idx = it.children.findIndex(c => c.id === afterId);
+          const next = [...it.children];
+          next.splice(idx >= 0 ? idx + 1 : next.length, 0, newChild);
+          return { ...it, children: next };
+        }
+        return it.children ? { ...it, children: insertChild(it.children) } : it;
+      });
+      setItems(insertChild(items));
+      return;
+    }
+
+    const newItem: ProgrammeItem = {
+      id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      type,
+      name: 'New Activity',
+      plannedDuration: 300,
+      isFlexible: true,
+      warningThreshold: 0,
+      soundMode: 'bell_only',
+      bellTone: 'mechanical_ringer',
+      voiceMode: 'tts'
+    };
+    const rootIdx = items.findIndex(i => i.id === afterId);
+    if (rootIdx >= 0) {
+      const next = [...items];
+      next.splice(rootIdx + 1, 0, newItem);
+      setItems(next);
+    } else {
+      setItems([...items, newItem]);
+    }
+  };
+
+  const executeHierarchyTransition = (
+    dragId: string,
+    dropId: string,
+    intent: DragHierarchyIntent,
+    resolution?: 'cap' | 'expand'
+  ) => {
+    const res = applyHierarchyDrop(items, dragId, dropId, intent, resolution);
+    if (res.status === 'overflow') {
+      setHierarchyOverflowModal(res.overflow);
+      return;
+    }
+    if (res.status === 'applied') {
+      setItems(res.items);
+      if (res.nestedUnderId) {
+        setExpandedItems(prev => ({ ...prev, [res.nestedUnderId!]: true }));
+        showNotice('Hierarchy updated cleanly.');
+      } else if (intent === 'outdent') {
+        showNotice('Promoted item out one hierarchy level.');
+      }
+      setHierarchyOverflowModal(null);
+    }
+  };
+
   const handleMove = (index: number, direction: 'up' | 'down') => {
     const targetIdx = direction === 'up' ? index - 1 : index + 1;
     if (targetIdx < 0 || targetIdx >= items.length) return;
@@ -251,7 +337,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
 
   const handleSave = (): EventModel | null => {
     try {
-      resolveClockWindow({ date, startTime, targetEndTime, latestEndTime, targetEndNextDay, latestEndNextDay });
+      resolveClockWindow({ date, startTime, targetEndTime, targetEndNextDay });
       validateProgrammeBudget(items);
     } catch (error) {
       showNotice((error as Error).message);
@@ -263,9 +349,9 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
       date,
       startTime: startTime.trim() ? normalizeClock(startTime) : undefined,
       targetEndTime: targetEndTime.trim() ? normalizeClock(targetEndTime) : undefined,
-      latestEndTime: latestEndTime.trim() ? normalizeClock(latestEndTime) : undefined,
+      latestEndTime: undefined,
       targetEndNextDay,
-      latestEndNextDay,
+      latestEndNextDay: false,
       notes,
       runMode,
       soundMode,
@@ -290,7 +376,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
   const totalSegmentsCount = countTotalSegments(items);
   let budgetError = '';
   let windowSeconds: number | null = null;
-  try { windowSeconds = resolveClockWindow({ date, startTime, targetEndTime, latestEndTime, targetEndNextDay, latestEndNextDay }).budgetSeconds; }
+  try { windowSeconds = resolveClockWindow({ date, startTime, targetEndTime, targetEndNextDay }).budgetSeconds; }
   catch (error) { budgetError = (error as Error).message; }
   const budget = summarizeBudget(items, windowSeconds);
 
@@ -310,16 +396,67 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
 
     return (
       <div key={item.id} className="space-y-2">
-        <div 
+        <div
+          draggable
+          onDragStart={(e) => {
+            e.stopPropagation();
+            setDraggedItemId(item.id);
+            setDragStartX(e.clientX);
+            setDragIntent('reorder');
+          }}
+          onDragOver={(e) => {
+            if (!draggedItemId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const dx = e.clientX - dragStartX;
+            const nextIntent: DragHierarchyIntent =
+              dx >= 36 ? 'indent' : dx <= -36 ? 'outdent' : 'reorder';
+            setDragOverItemId(item.id);
+            setDragIntent(nextIntent);
+          }}
+          onDragLeave={() => {
+            if (dragOverItemId === item.id) setDragOverItemId(null);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (draggedItemId) {
+              const dx = e.clientX - dragStartX;
+              const dropIntent: DragHierarchyIntent =
+                dx >= 36 ? 'indent' : dx <= -36 ? 'outdent' : 'reorder';
+              executeHierarchyTransition(draggedItemId, item.id, dropIntent);
+            }
+            setDraggedItemId(null);
+            setDragOverItemId(null);
+            setDragIntent('reorder');
+          }}
+          onDragEnd={() => {
+            setDraggedItemId(null);
+            setDragOverItemId(null);
+            setDragIntent('reorder');
+          }}
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all ${
-            item.type === 'transition'
+            dragOverItemId === item.id && dragIntent === 'indent'
+              ? 'border-indigo-400 bg-indigo-950/35 ring-2 ring-indigo-500/50 translate-x-5'
+              : dragOverItemId === item.id && dragIntent === 'outdent'
+              ? 'border-emerald-400 bg-emerald-950/30 ring-2 ring-emerald-500/40 -translate-x-3'
+              : dragOverItemId === item.id
+              ? 'border-blue-400 bg-blue-950/30 ring-2 ring-blue-500/40'
+              : item.type === 'transition'
               ? 'bg-[#152238]/60 border-blue-500/30 hover:border-blue-400'
               : 'bg-[#0B1328] border-[#1C2B48] hover:border-slate-600'
           }`}
           style={{ marginLeft: `${depth * 28}px` }}
         >
-          {/* Left: Type, Icon, Name, Flexible Tag */}
+          {/* Left: Drag Handle, Type, Name, Flexible Tag */}
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <span
+              className="cursor-grab active:cursor-grabbing p-1 rounded text-slate-500 hover:text-slate-200 flex-shrink-0"
+              title="Drag to reorder"
+            >
+              <GripVertical className="w-4 h-4" />
+            </span>
+
             {depth > 0 && (
               <CornerDownRight className="w-4 h-4 text-slate-500 flex-shrink-0" />
             )}
@@ -334,11 +471,13 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
             )}
 
             <div className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold tracking-wider ${
-              item.type === 'transition' 
+              item.type === 'transition'
                 ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30'
+                : depth > 0
+                ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-500/30'
                 : 'bg-slate-800 text-slate-300 border border-slate-700'
             }`}>
-              {item.type}
+              {item.type === 'transition' ? 'TRANSITION' : depth > 0 ? 'SUB-ACTIVITY' : 'ACTIVITY'}
             </div>
 
             <div className="flex min-w-[150px] flex-1 flex-col gap-1">
@@ -348,7 +487,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
               maxLength={160}
               onChange={(e) => handleUpdateItem(item.id, { name: e.target.value })}
               className="bg-transparent font-semibold text-sm text-white focus:bg-[#060A14] focus:ring-1 focus:ring-blue-500 rounded px-2 py-1 flex-1 min-w-[140px] border border-transparent hover:border-[#1E2E4A]"
-              placeholder="Segment Title..."
+              placeholder={depth > 0 ? 'Sub-Activity Title...' : 'Activity Title...'}
             />
             <input aria-label={`Person in charge for ${item.name}`} type="text" maxLength={120}
               value={item.personInCharge ?? item.speaker?.name ?? ''}
@@ -432,13 +571,48 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
               <Sliders className="w-3.5 h-3.5" />
             </button>
 
-            {/* Nest Sub-item Button */}
+            {/* Insert Next Activity right below this row (e.g. insert C under B) */}
             <button
+              type="button"
+              onClick={() => handleAddNextAfter(item.id, 'segment')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-blue-200 hover:text-white bg-blue-600/15 hover:bg-blue-600/30 border border-blue-500/30 text-[11px] font-bold transition-colors"
+              title="Create next activity directly below this item"
+            >
+              <ListPlus className="w-3.5 h-3.5" />
+              <span>Next</span>
+            </button>
+
+            {/* WordPress-style Quick Hierarchy Level Buttons (Complement drag right/left) */}
+            {depth > 0 && (
+              <button
+                type="button"
+                onClick={() => executeHierarchyTransition(item.id, item.id, 'outdent')}
+                className="px-2 py-1.5 rounded-xl text-[10px] font-bold bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 transition-colors"
+                title="Promote this item up one level (or drag left)"
+              >
+                ← Out
+              </button>
+            )}
+            {index > 0 && (
+              <button
+                type="button"
+                onClick={() => executeHierarchyTransition(item.id, item.id, 'indent')}
+                className="px-2 py-1.5 rounded-xl text-[10px] font-bold bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-300 border border-indigo-500/30 transition-colors"
+                title="Make this a Sub-Activity under the item above (or drag right)"
+              >
+                → Sub
+              </button>
+            )}
+
+            {/* Nest Sub-Activity inside this item */}
+            <button
+              type="button"
               onClick={() => handleAddItem('segment', item.id)}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white bg-[#060A14] border border-[#1C2B48]"
-              title="Add Nested Sub-Segment"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-slate-300 hover:text-white bg-[#060A14] hover:bg-white/10 border border-[#1C2B48] text-[11px] font-bold transition-colors"
+              title="Add nested sub-activity inside this activity"
             >
               <Plus className="w-3.5 h-3.5" />
+              <span>Sub</span>
             </button>
 
             {/* Move Up / Down (Requirement 6) */}
@@ -552,7 +726,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
               style={{ marginLeft: `${depth * 28 + 20}px` }}
             >
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Sub-Segment Allocation:</span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Sub-Activity Allocation:</span>
                 <span className={`font-mono font-bold ${subTotal > item.plannedDuration ? 'text-red-400' : remaining === 0 ? 'text-emerald-400' : 'text-blue-400'}`}>
                   {formatDurationHuman(subTotal)} / {formatDurationHuman(item.plannedDuration)} ({percent}%)
                 </span>
@@ -649,6 +823,16 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
             <span>Calculate Time</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setIsSmartImportOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-200 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 transition-colors"
+            title="Copy AI Prompt or paste raw schedule text to fill this programme"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
+            <span>AI Prompt / Paste</span>
+          </button>
+
           <button type="button" onClick={() => setIsExportOpen(true)} className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-xs font-bold text-blue-200">Generate Programme</button>
 
           {/* SAVE PROGRAMME BUTTON */}
@@ -698,28 +882,74 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
           />
         </div>
 
-        <div>
+        <div className="flex flex-col justify-end">
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-            Planned Start (optional)
+            Clock Format
           </label>
-          <input
-            type="text"
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#1C2B48] bg-[#060A14] p-1">
+            <button
+              type="button"
+              onClick={() => setClockFormat('12h')}
+              className={`rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${clockFormat === '12h' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              12-Hour (AM/PM)
+            </button>
+            <button
+              type="button"
+              onClick={() => setClockFormat('24h')}
+              className={`rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${clockFormat === '24h' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              24-Hour
+            </button>
+          </div>
+        </div>
+
+        <div className="sm:col-span-2">
+          <ClockTimeInput
+            label="Start Time (optional)"
+            ariaLabel="Start time"
             value={startTime}
-            onChange={(e) => setStartTime(e.target.value)}
-            className="w-full bg-[#060A14] border border-[#1C2B48] rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:border-blue-500 focus:outline-none"
-            placeholder="09:00"
+            clockFormat={clockFormat}
+            onChange={setStartTime}
+            placeholder={clockFormat === '12h' ? '09:00 AM' : '09:00'}
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Target End (optional)</label>
-          <input aria-label="Target end time" type="text" value={targetEndTime} onChange={e => setTargetEndTime(e.target.value)} className="tf-input" placeholder="11:00" />
-          <label className="mt-2 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={targetEndNextDay} onChange={e => setTargetEndNextDay(e.target.checked)} />Next day</label>
-        </div>
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Latest Acceptable End</label>
-          <input aria-label="Latest acceptable end" type="text" value={latestEndTime} onChange={e => setLatestEndTime(e.target.value)} className="tf-input" placeholder="11:10" />
-          <label className="mt-2 flex items-center gap-2 text-xs text-slate-400"><input type="checkbox" checked={latestEndNextDay} onChange={e => setLatestEndNextDay(e.target.checked)} />Next day</label>
+        <div className="sm:col-span-2">
+          <ClockTimeInput
+            label="End Time (optional)"
+            ariaLabel="End time"
+            value={targetEndTime}
+            clockFormat={clockFormat}
+            onChange={setTargetEndTime}
+            placeholder={clockFormat === '12h' ? '11:00 AM' : '11:00'}
+          />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs text-slate-400">
+              <input type="checkbox" checked={targetEndNextDay} onChange={e => setTargetEndNextDay(e.target.checked)} />
+              Next day
+            </label>
+            {clockFormat === '12h' && startTime && targetEndTime && (() => {
+              try {
+                const s = normalizeClock(startTime);
+                const e = normalizeClock(targetEndTime);
+                const sh = Number(s.split(':')[0]);
+                const eh = Number(e.split(':')[0]);
+                if (sh >= 7 && sh <= 12 && eh < sh && eh >= 1 && eh <= 11 && !targetEndNextDay) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setTargetEndTime(`${String(eh + 12).padStart(2, '0')}:${e.split(':')[1]}`)}
+                      className="text-[11px] font-bold text-amber-300 underline hover:text-amber-200"
+                    >
+                      Did you mean {eh}:{e.split(':')[1]} PM? Switch to PM
+                    </button>
+                  );
+                }
+              } catch {}
+              return null;
+            })()}
+          </div>
         </div>
 
         <div className="sm:col-span-3">
@@ -883,7 +1113,7 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 shadow-md transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Segment</span>
+              <span>Add Activity</span>
             </button>
 
             <button
@@ -903,7 +1133,38 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
         </div>
       </div>
 
-      {isExportOpen && <ProgrammeExportModal event={{ id: initialEvent?.id || 'draft', name: name.trim() || 'Event Programme', date, notes, runMode, items, createdAt: initialEvent?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }} onClose={() => setIsExportOpen(false)} />}
+      {isExportOpen && <ProgrammeExportModal event={{ id: initialEvent?.id || 'draft', name: name.trim() || 'Event Programme', date, startTime: startTime.trim() ? (() => { try { return normalizeClock(startTime); } catch { return undefined; } })() : undefined, targetEndTime: targetEndTime.trim() ? (() => { try { return normalizeClock(targetEndTime); } catch { return undefined; } })() : undefined, notes, runMode, items, createdAt: initialEvent?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() }} onClose={() => setIsExportOpen(false)} />}
+
+      <SmartProgrammeImportModal
+        isOpen={isSmartImportOpen}
+        onClose={() => setIsSmartImportOpen(false)}
+        onSavedOnly={(evt) => {
+          setName(evt.name);
+          setDate(evt.date);
+          setStartTime(evt.startTime || '');
+          setTargetEndTime(evt.targetEndTime || '');
+          setRunMode(evt.runMode || 'approval');
+          setItems(evt.items);
+          showNotice(`Loaded “${evt.name}” (${evt.items.length} activities) into builder.`);
+        }}
+        onSavedAndExportImage={(evt) => {
+          setName(evt.name);
+          setDate(evt.date);
+          setStartTime(evt.startTime || '');
+          setTargetEndTime(evt.targetEndTime || '');
+          setRunMode(evt.runMode || 'approval');
+          setItems(evt.items);
+          setIsExportOpen(true);
+        }}
+        onSavedAndEditInBuilder={(evt) => {
+          setName(evt.name);
+          setDate(evt.date);
+          setStartTime(evt.startTime || '');
+          setTargetEndTime(evt.targetEndTime || '');
+          setRunMode(evt.runMode || 'approval');
+          setItems(evt.items);
+        }}
+      />
 
       {/* Discard Confirmation Modal (Requirement 16) */}
       <ConfirmModal
@@ -928,6 +1189,85 @@ export const ProgrammeBuilder: React.FC<ProgrammeBuilderProps> = ({
         onConfirm={confirmDeleteItem}
         onCancel={() => setItemToDelete(null)}
       />
+
+      {/* Parent Time Overflow Choice Modal (When Nesting Sub-Activity Exceeds Parent Allowance) */}
+      {hierarchyOverflowModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Resolve nested activity time overflow"
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-amber-500/40 bg-[#0A1120] p-6 text-white shadow-2xl space-y-4">
+            <div>
+              <h3 className="text-lg font-black uppercase tracking-tight text-amber-300">
+                Sub-Activity Exceeds Parent Time
+              </h3>
+              <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
+                <strong>“{hierarchyOverflowModal.dragName}”</strong> ({formatDurationHuman(hierarchyOverflowModal.dragDuration)}) cannot fit inside{' '}
+                <strong>“{hierarchyOverflowModal.targetParentName}”</strong> ({formatDurationHuman(hierarchyOverflowModal.targetParentDuration)} total,{' '}
+                {formatDurationHuman(hierarchyOverflowModal.remainingInParent)} remaining).
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Should TIMEFLOW automatically cap this sub-activity or expand the parent to fit?
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              {hierarchyOverflowModal.remainingInParent >= Math.max(1, hierarchyOverflowModal.minRequiredForDragChildren) ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    executeHierarchyTransition(
+                      hierarchyOverflowModal.dragId,
+                      hierarchyOverflowModal.dropTargetId,
+                      hierarchyOverflowModal.intent,
+                      'cap'
+                    )
+                  }
+                  className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 px-4 py-3 text-left text-xs font-black text-black transition-colors"
+                >
+                  Auto-Cap “{hierarchyOverflowModal.dragName}” to {formatDurationHuman(hierarchyOverflowModal.remainingInParent)}
+                  <span className="block text-[11px] font-semibold opacity-80">
+                    Keeps parent “{hierarchyOverflowModal.targetParentName}” at {formatDurationHuman(hierarchyOverflowModal.targetParentDuration)}.
+                  </span>
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-slate-700 bg-slate-900/70 px-4 py-2.5 text-[11px] text-slate-400">
+                  Auto-Cap unavailable: 0s unallocated remains in “{hierarchyOverflowModal.targetParentName}”.
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  executeHierarchyTransition(
+                    hierarchyOverflowModal.dragId,
+                    hierarchyOverflowModal.dropTargetId,
+                    hierarchyOverflowModal.intent,
+                    'expand'
+                  )
+                }
+                className="w-full rounded-2xl bg-blue-600 hover:bg-blue-500 px-4 py-3 text-left text-xs font-black text-white transition-colors"
+              >
+                Auto-Expand “{hierarchyOverflowModal.targetParentName}” to{' '}
+                {formatDurationHuman(hierarchyOverflowModal.existingChildrenSum + hierarchyOverflowModal.dragDuration)}
+                <span className="block text-[11px] font-semibold text-blue-100/80">
+                  Keeps full {formatDurationHuman(hierarchyOverflowModal.dragDuration)} on “{hierarchyOverflowModal.dragName}”.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHierarchyOverflowModal(null)}
+                className="w-full rounded-2xl border border-slate-700 bg-transparent hover:bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-300"
+              >
+                Cancel &amp; Keep Current Layout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Embedded Schedule Calculator Modal (Requirement 12-15) */}
       {isCalculatorOpen && (

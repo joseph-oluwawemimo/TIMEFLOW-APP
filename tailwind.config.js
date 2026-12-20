@@ -33,7 +33,7 @@ export default {
         display: ['Outfit', 'Inter', 'system-ui', 'sans-serif'],
         condensed: ['Oswald', 'Bebas Neue', 'Inter Tight', 'Impact', 'sans-serif'],
         mono: ['JetBrains Mono', 'Menlo', 'Monaco', 'Courier New', 'monospace'],
-        craze: ['Craze', 'Oswald', 'Impact', 'sans-serif']
+        stage: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif']
       },
       keyframes: {
         pulseUrgent: {

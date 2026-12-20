@@ -14,6 +14,7 @@ import { TimerEngine } from '../../services/timerEngine';
 import { deriveTimerDisplayPhase } from '../../utils/timerPhase';
 import { CrazeTimerDisplay } from '../common/CrazeTimerDisplay';
 import { EmergencyTimerModal } from '../live/EmergencyTimerModal';
+import { XenderPhoneConnectCard } from './XenderPhoneConnectCard';
 
 function liveExportEvent(state: DisplaySyncMessage): EventModel {
   const now = new Date().toISOString();
@@ -32,13 +33,12 @@ function newPhoneProgramme(): EventModel {
   const now = new Date();
   return { id: `phone-programme-${Date.now()}-${Math.random().toString(36).slice(2)}`, name: '', date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, runMode: 'continuous', items: [], createdAt: now.toISOString(), updatedAt: now.toISOString() };
 }
-export function MobileRemoteControllerView() {
+export function MobileRemoteControllerView({ onBackToStandalone }: { onBackToStandalone?: () => void } = {}) {
   const [token, setToken] = useState(() => sessionStorage.getItem(storageKey) || '');
-  const [code, setCode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('code') || '');
-  const [name, setName] = useState(''); const [control, setControl] = useState(false);
+  const [code] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('code') || '');
   const [snapshot, setSnapshot] = useState<RemoteSnapshot | null>(null); const [receivedAt, setReceivedAt] = useState(0);
   const [clock, setClock] = useState(Date.now()); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
-  const [pairing, setPairing] = useState(false); const [pending, setPending] = useState(''); const pendingRef = useRef('');
+  const [pending, setPending] = useState(''); const pendingRef = useRef('');
   const sending = useRef(false); const [timerOnly, setTimerOnly] = useState(false);
   const [activeTab, setActiveTab] = useState<'timer' | 'controls' | 'live' | 'programmes'>('timer');
   const proposalRef = useRef(sessionStorage.getItem(proposalStorageKey) || '');
@@ -111,11 +111,6 @@ export function MobileRemoteControllerView() {
   const state = snapshot?.state;
   const canManage = connected && snapshot?.client.role === 'manager';
   const canControl = connected && (snapshot?.client.role === 'controller' || snapshot?.client.role === 'manager') && !!state?.sessionId && state.timerStatus !== 'COMPLETED';
-  const pair = async () => {
-    setPairing(true); setError('');
-    try { const result = await remoteRequest('/pair', undefined, { code, name, requestControl: control }); sessionStorage.setItem(storageKey, result.token); setToken(result.token); window.history.replaceState(null, '', window.location.pathname + window.location.search); }
-    catch (e) { setError((e as Error).message); } finally { setPairing(false); }
-  };
   const send = async (action: MobileRemoteActionType, payload?: any, context = state) => {
     if ((action === 'SAVE_DRAFT' ? !canManage : !canControl || !context) || sending.current) throw new Error('Controls unavailable. Check your connection, permission and pending command.');
     sending.current = true; setError(''); setNotice('');
@@ -226,14 +221,21 @@ export function MobileRemoteControllerView() {
     );
   }
 
-  if (!token) return <main className="min-h-screen bg-[#070d1a] text-white flex items-center justify-center p-5"><div className="max-w-sm w-full space-y-5">
-    <img src={brandIcon} alt="TIMEFLOW" className="h-16 w-16" /><h1 className="text-3xl font-black">Phone Remote</h1><p className="text-sm text-slate-400">Connect to the laptop's Wi-Fi or hotspot. Get a pairing code from Phone Remote on the laptop.</p>
-    <label className="block text-sm">Your name / phone name<input aria-label="Phone name" className="tf-input mt-1" maxLength={60} value={name} onChange={e => setName(e.target.value)} placeholder="Pastor Daniel" /></label>
-    <label className="block text-sm">Pairing code<input aria-label="Pairing code" inputMode="numeric" className="tf-input mt-1 font-mono tracking-widest" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></label>
-    <label className="flex gap-2 text-sm"><input type="checkbox" checked={control} onChange={e => setControl(e.target.checked)} />Request timer control (laptop approval required)</label>
-    <button disabled={pairing || !name.trim() || code.length !== 6} className="tf-button w-full !bg-blue-600" onClick={() => void pair()}>{pairing ? 'Connecting…' : 'Connect to programme'}</button>
-    {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-  </div></main>;
+  if (!token) {
+    return (
+      <XenderPhoneConnectCard
+        initialCode={code}
+        onBack={onBackToStandalone}
+        onPaired={(newToken) => {
+          sessionStorage.setItem(storageKey, newToken);
+          setToken(newToken);
+          try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch {}
+        }}
+      />
+    );
+  }
   const grace = state?.timerStatus === 'GRACE'; const paused = !!state?.isPaused;
   const base = grace ? state?.graceRemainingSeconds || 0 : state?.remainingSeconds || 0;
   const elapsed = connected && !paused && !['UPCOMING', 'COMPLETED'].includes(state?.timerStatus || '') ? Math.max(0, Math.floor((clock - receivedAt + (snapshot!.serverTime - (state?.broadcastTimestamp || snapshot!.serverTime))) / 1000)) : 0;
@@ -253,7 +255,7 @@ export function MobileRemoteControllerView() {
     isPaused: paused,
     eventConcluded: state?.eventConcluded
   });
-  const display = `${seconds < 0 ? '+' : ''}${formatSeconds(Math.abs(seconds))}`;
+  const display = `${seconds < 0 ? '-' : ''}${formatSeconds(Math.abs(seconds))}`;
   if (timerOnly) return <main className="tf-phone-landscape-screen bg-[#070d1a] text-white"><div className="tf-phone-landscape-content">
     <div className="flex items-center justify-between gap-4"><span className="text-xs font-bold tracking-widest text-blue-300">TIMEFLOW · {connected ? 'LIVE' : 'CONNECTION LOST'}</span><button className="rounded-xl border border-slate-500 px-4 py-2 text-sm font-bold" onClick={closeLandscapeTimer}>Exit timer</button></div>
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center py-2">
@@ -265,7 +267,7 @@ export function MobileRemoteControllerView() {
     {state?.nextSegmentName && derived.phase !== 'END_OF_EVENT' && <p className="text-center text-xs text-slate-400">Next: {state.nextSegmentName}</p>}
   </div></main>;
   return <main className="min-h-screen bg-[#070d1a] text-white p-4 max-w-2xl mx-auto space-y-5 pb-28">
-    <header className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><img src={brandIcon} alt="TIMEFLOW" className="h-9 w-9" /><strong>TIMEFLOW REMOTE</strong></div><span role="status" className={`rounded-full px-3 py-1 text-xs font-bold ${connected ? 'bg-emerald-900 text-emerald-200' : 'bg-red-950 text-red-300'}`}>{connected ? 'LIVE CONNECTED' : 'DISCONNECTED / STALE'}</span></header>
+    <header className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><img src={brandIcon} alt="TIMEFLOW" className="h-9 w-9" /><strong>TIMEFLOW REMOTE</strong>{onBackToStandalone && <button type="button" onClick={onBackToStandalone} className="rounded-lg border border-slate-600 px-2.5 py-1 text-[11px] font-bold text-slate-200">← Phone App</button>}</div><span role="status" className={`rounded-full px-3 py-1 text-xs font-bold ${connected ? 'bg-emerald-900 text-emerald-200' : 'bg-red-950 text-red-300'}`}>{connected ? 'LIVE CONNECTED' : 'DISCONNECTED / STALE'}</span></header>
     <div className="flex justify-between items-center gap-3 text-xs text-slate-400"><span>{snapshot?.client.name} · {snapshot?.client.role === 'manager' ? 'Programme manager' : snapshot?.client.role === 'controller' ? 'Controller' : 'View only'}</span><button className="tf-button !bg-blue-700 !text-xs whitespace-nowrap" onClick={showLandscapeTimer}>Show timer ↗</button></div>
     <nav aria-label="Phone remote sections" className="sticky top-0 z-20 grid grid-cols-4 gap-1 rounded-2xl border border-slate-700 bg-[#0d172b] p-1 shadow-xl">{([{ id: 'timer', label: 'Timer' }, { id: 'controls', label: 'Controls' }, { id: 'live', label: 'Live order' }, { id: 'programmes', label: 'Programs' }] as const).map(tab => <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined} className={`rounded-xl px-1 py-3 text-xs font-bold ${activeTab === tab.id ? 'bg-blue-600 text-white' : 'text-slate-300'}`} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</nav>
     {!connected && (
@@ -301,11 +303,124 @@ export function MobileRemoteControllerView() {
         <CrazeTimerDisplay derived={derived} variant="phone-portrait" />
       </div>
       {canControl && (
-        <div className="grid grid-cols-4 gap-1.5 pt-1">
-          <button className="tf-button !py-2 !px-1 !text-xs !bg-red-950/50 !border-red-800/50 !text-red-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', -300)}>-5m</button>
-          <button className="tf-button !py-2 !px-1 !text-xs !bg-red-950/50 !border-red-800/50 !text-red-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', -60)}>-1m</button>
-          <button className="tf-button !py-2 !px-1 !text-xs !bg-blue-950/50 !border-blue-800/50 !text-blue-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', 60)}>+1m</button>
-          <button className="tf-button !py-2 !px-1 !text-xs !bg-blue-950/50 !border-blue-800/50 !text-blue-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', 300)}>+5m</button>
+        <div className="space-y-3 pt-2 text-left">
+          {/* Primary Live Transport Directly Under Timer */}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              className={`tf-button !py-3.5 !px-2 !text-xs font-black uppercase ${paused ? '!bg-emerald-700 !text-white' : '!bg-amber-700 !text-white'}`}
+              disabled={!canControl || !!pending}
+              onClick={() => run(paused ? 'RESUME' : 'PAUSE')}
+            >
+              {paused ? 'Resume' : 'Pause'}
+            </button>
+            <button
+              type="button"
+              className="tf-button !py-3.5 !px-2 !text-xs font-black uppercase !bg-slate-800 !border-slate-600 !text-slate-100"
+              disabled={!canControl || !!pending}
+              onClick={() => state && setConfirm({ action: 'RESTART_EVENT', state })}
+            >
+              Restart
+            </button>
+            <button
+              type="button"
+              className={`tf-button !py-3.5 !px-2 !text-xs font-black uppercase ${state?.runMode === 'approval' && state?.timerStatus === 'TIME_UP' ? '!bg-amber-500 !text-black' : '!bg-blue-600 !text-white'}`}
+              disabled={!canControl || !!pending}
+              onClick={() => {
+                if (!state) return;
+                if (state.isEmergencyMode && snapshot?.client.role === 'manager') setEmergencyNextOpen(true);
+                else if (state.timerStatus === 'TIME_UP' && state.runMode === 'approval') run('NEXT_EVENT');
+                else setConfirm({ action: 'NEXT_EVENT', state });
+              }}
+            >
+              {state?.isEmergencyMode ? 'Next (Set)' : state?.runMode === 'approval' && state?.timerStatus === 'TIME_UP' ? 'Approve Next' : 'Next'}
+            </button>
+          </div>
+
+          {/* Quick + / - Adjust Time Directly Under Timer */}
+          <div className="grid grid-cols-6 gap-1.5">
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-red-950/50 !border-red-800/50 !text-red-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', -300)}>-5m</button>
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-red-950/50 !border-red-800/50 !text-red-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', -60)}>-1m</button>
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-red-950/50 !border-red-800/50 !text-red-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', -30)}>-30s</button>
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-blue-950/50 !border-blue-800/50 !text-blue-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', 30)}>+30s</button>
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-blue-950/50 !border-blue-800/50 !text-blue-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', 60)}>+1m</button>
+            <button type="button" className="tf-button !py-2.5 !px-1 !text-[11px] !bg-blue-950/50 !border-blue-800/50 !text-blue-300 font-mono font-bold" disabled={!canControl || !!pending} onClick={() => run('ADD_TIME', 300)}>+5m</button>
+          </div>
+
+          {/* Emergency Loop / Mode Controls Directly Under Timer */}
+          {state?.isEmergencyMode ? (
+            <div className="rounded-2xl border border-amber-500/35 bg-amber-950/15 p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={!canControl || !!pending}
+                  onClick={() => run('TOGGLE_EMERGENCY_LOOP', { enabled: !state.emergencyLoopEnabled, mode: state.emergencyLoopMode || 'approval' })}
+                  className={`rounded-xl px-3 py-1.5 text-[11px] font-black uppercase ${state.emergencyLoopEnabled ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300 border border-slate-600'}`}
+                >
+                  Loop: {state.emergencyLoopEnabled ? `ON (#${state.emergencyLoopTurnNumber || 1})` : 'OFF'}
+                </button>
+                {state.emergencyLoopEnabled && (
+                  <div className="flex rounded-xl border border-slate-700 bg-[#070d1a] p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      disabled={!canControl || !!pending}
+                      onClick={() => run('TOGGLE_EMERGENCY_LOOP', { enabled: true, mode: 'approval' })}
+                      className={`px-2 py-1 rounded-lg ${state.emergencyLoopMode === 'approval' ? 'bg-amber-500 text-black' : 'text-slate-400'}`}
+                    >
+                      Approval
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canControl || !!pending}
+                      onClick={() => run('TOGGLE_EMERGENCY_LOOP', { enabled: true, mode: 'continuous' })}
+                      className={`px-2 py-1 rounded-lg ${state.emergencyLoopMode === 'continuous' ? 'bg-emerald-500 text-black' : 'text-slate-400'}`}
+                    >
+                      Continuous
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {state.emergencyLoopEnabled && (
+                  <button
+                    type="button"
+                    disabled={!canControl || !!pending}
+                    onClick={() => run('ADVANCE_EMERGENCY_LOOP')}
+                    className="rounded-xl bg-amber-500 hover:bg-amber-400 px-3 py-2 text-[11px] font-black uppercase text-black"
+                  >
+                    End Turn &amp; Restart Loop
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!canControl || !!pending}
+                  onClick={() => state && setConfirm({ action: 'COMPLETE_EVENT', state })}
+                  className={`${state.emergencyLoopEnabled ? '' : 'col-span-2'} rounded-xl bg-emerald-700 hover:bg-emerald-600 px-3 py-2 text-[11px] font-black uppercase text-white`}
+                >
+                  End Event
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className={`rounded-xl py-2 text-xs font-bold uppercase border ${state?.runMode === 'approval' ? 'bg-blue-600/25 border-blue-500 text-blue-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}
+                disabled={!canControl || !!pending}
+                onClick={() => run('SET_RUN_MODE', 'approval')}
+              >
+                Approval Mode
+              </button>
+              <button
+                type="button"
+                className={`rounded-xl py-2 text-xs font-bold uppercase border ${state?.runMode === 'continuous' ? 'bg-emerald-600/25 border-emerald-500 text-emerald-200' : 'bg-slate-900 border-slate-700 text-slate-400'}`}
+                disabled={!canControl || !!pending}
+                onClick={() => run('SET_RUN_MODE', 'continuous')}
+              >
+                Continuous Auto
+              </button>
+            </div>
+          )}
         </div>
       )}
       <p className="text-xs uppercase tracking-widest text-slate-400">{paused ? 'Paused' : grace ? 'Extra time' : derived.phase === 'END_OF_EVENT' ? 'Event Concluded' : state?.timerStatus === 'TIME_UP' ? 'Time Up' : state?.timerStatus || 'Standby'} · {state?.runMode || '—'} · Local {new Date(clock).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>

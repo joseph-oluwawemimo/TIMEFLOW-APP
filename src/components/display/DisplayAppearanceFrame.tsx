@@ -33,9 +33,9 @@ export function DisplayAppearanceFrame({ output, children }: { output: DisplayOu
     '--tf-timer-scale': profile.timerScale, '--tf-timer-weight': profile.timerWeight,
     '--tf-title-scale': profile.titleScale, '--tf-event-scale': profile.eventTitleScale,
     '--tf-digit-count': charCount,
-    '--tf-timer-base': lower ? '2.5vw' : '22vw', '--tf-title-base': lower ? '1.5vw' : '4.5vw',
-    '--tf-event-base': lower ? '0.85vw' : '1.2vw', '--tf-timer-max-height': lower ? '14vh' : '42vh',
-    '--tf-timer-max-width': lower ? '48vw' : '90vw'
+    '--tf-timer-base': lower ? '2.5vw' : '26vw', '--tf-title-base': lower ? '1.5vw' : '4.5vw',
+    '--tf-event-base': lower ? '0.85vw' : '1.2vw', '--tf-timer-max-height': lower ? '14vh' : '60vh',
+    '--tf-timer-max-width': lower ? '48vw' : '94vw'
   } as CSSProperties;
   return <div className="tf-display" data-output={output} style={style}>{children}</div>;
 }

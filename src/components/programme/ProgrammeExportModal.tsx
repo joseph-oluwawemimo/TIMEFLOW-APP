@@ -73,8 +73,8 @@ export const ProgrammeExportModal: React.FC<{ event: EventModel; onClose: () => 
           <aside className="space-y-5 border-b border-white/10 p-5 md:border-b-0 md:border-r">
             <div><p className="text-sm font-bold text-white">{event.name}</p><p className="mt-1 text-xs text-slate-400">{event.date} · {rows.length} activities</p></div>
             <label className="block text-xs font-bold text-slate-300">Programme start time (optional)
-              <input aria-label="Programme start time" type="text" inputMode="numeric" placeholder="HH:MM, e.g. 09:00" maxLength={5} value={startTime} onChange={event => setStartTime(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#060A14] p-3 text-sm text-white" />
-              <span className="mt-1 block text-[11px] font-normal text-slate-500">24-hour time, for example 09:00 or 18:30.</span>
+              <input aria-label="Programme start time" type="text" placeholder="09:00 AM or 18:30" maxLength={10} value={startTime} onChange={event => setStartTime(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#060A14] p-3 text-sm text-white" />
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">Enter 12h (09:00 AM) or 24h (18:30).</span>
             </label>
             <p className="text-xs leading-relaxed text-slate-400">Leave the start time empty for a relative schedule. Add people in charge beside activities in the Programme Builder.</p>
             <button type="button" disabled={busy || !pages.length} onClick={() => void exportFile('pdf')} className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Download className="h-4 w-4" />Download PDF</button>

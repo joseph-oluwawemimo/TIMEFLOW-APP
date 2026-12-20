@@ -5,14 +5,17 @@ import { build } from 'esbuild';
 
 console.log('>>> RUNNING VERIFICATION FOR CRAZE FONT, TIMER PHASES, END OF EVENT & EMERGENCY TIMER <<<');
 
-// 1. Verify Craze.otf and CSS styling declarations
-assert.ok(fs.existsSync('src/assets/fonts/Craze.otf'), 'Craze.otf must exist in src/assets/fonts/');
+// 1. Verify bundled Inter bold stage font & CSS styling declarations (Craze replaced)
+assert.ok(fs.existsSync('node_modules/@fontsource/inter/900.css'), '@fontsource/inter 900.css must be installed offline');
+const mainTsx = fs.readFileSync('src/main.tsx', 'utf8');
+assert.ok(mainTsx.includes("@fontsource/inter/900.css"), 'src/main.tsx must import bundled Inter 900 font');
 const css = fs.readFileSync('src/index.css', 'utf8');
-assert.ok(css.includes("@font-face") && css.includes("Craze.otf"), 'src/index.css must declare @font-face for Craze.otf');
-assert.ok(css.includes('.font-craze-timer'), 'src/index.css must define .font-craze-timer utility');
+assert.ok(!css.includes('Craze.otf'), 'Craze.otf @font-face must be removed cleanly');
+assert.ok(css.includes('.font-stage-timer'), 'src/index.css must define .font-stage-timer utility');
+assert.ok(css.includes("font-feature-settings") && css.includes("tnum"), 'src/index.css must enable tabular numerals on stage font');
 assert.ok(css.includes('.tf-light-blink'), 'src/index.css must define .tf-light-blink keyframe animation');
 assert.ok(css.includes('.glow-thick-red'), 'src/index.css must define .glow-thick-red class');
-console.log('✓ TEST 1 PASSED: Craze.otf bundled and CSS animation/font utilities verified.');
+console.log('✓ TEST 1 PASSED: Bundled Inter Bold geometric font and stage CSS utilities verified.');
 
 // Bundle real TS modules in an isolated VM sandbox
 const built = await build({
@@ -21,6 +24,8 @@ const built = await build({
       export { TimerEngine } from './src/services/timerEngine';
       export { deriveTimerDisplayPhase } from './src/utils/timerPhase';
       export { RemoteServer } from './src/services/remoteServerService';
+      export { parseProgrammeSmartPaste, buildEventFromParsedDraft, validateParsedRow } from './src/services/programmeTextImporter';
+      export { normalizeClock } from './src/services/clockSchedule';
     `,
     resolveDir: process.cwd(),
     loader: 'ts'
@@ -161,7 +166,7 @@ function createRuntime() {
 
   const pApprovalExtra = d({ timerStatus: 'TIME_UP', runMode: 'approval', remainingSeconds: -6, plannedDurationSeconds: 60, overtimeSeconds: 6 });
   assert.equal(pApprovalExtra.phase, 'EXTRA_TIME_BLINK');
-  assert.equal(pApprovalExtra.digits, '+00:01');
+  assert.equal(pApprovalExtra.digits, '-00:01');
   assert.equal(pApprovalExtra.shouldBlink, true);
   assert.equal(pApprovalExtra.isDanger, true);
 
@@ -245,11 +250,11 @@ function createRuntime() {
   assert.equal(timer.getSession().status, 'TIME_UP');
   assert.equal(rt.alarms.length, 1);
 
-  rt.advance(6000); // 6s past time up -> displays +00:01 EXTRA TIME BLINK in UI, logs 6s overrun
+  rt.advance(6000); // 6s past time up -> displays -00:01 EXTRA TIME BLINK in UI, logs 6s overrun
   assert.equal(rt.broadcasts.at(-1).overtimeSeconds, 6);
   const derivedExtra = rt.deriveTimerDisplayPhase(rt.broadcasts.at(-1));
   assert.equal(derivedExtra.phase, 'EXTRA_TIME_BLINK');
-  assert.equal(derivedExtra.digits, '+00:01');
+  assert.equal(derivedExtra.digits, '-00:01');
 
   timer.nextSegment();
   assert.equal(timer.getSession().completedSegmentRecords[0].approvalExtraTime, 6);
@@ -307,4 +312,126 @@ function createRuntime() {
   console.log('✓ TEST 5 PASSED: Emergency Timer chronological flow, remote control & report collation verified.');
 }
 
-console.log('>>> ALL CRAZE FONT, TIMER PHASE, END OF EVENT & EMERGENCY TIMER TESTS PASSED! <<<');
+// 6. Instant 00:00 Emergency Timer + Continuous Loop & Approval Loop + Optional Metadata & Clean Standby End
+{
+  const rt = createRuntime();
+  const timer = rt.TimerEngine;
+  const standby = timer.openEmergencyStandby(0);
+  assert.equal(standby.emergencyAwaitingSetup, true);
+  assert.equal(timer.getCurrentItem().plannedDuration, 0);
+  assert.throws(() => timer.startEmergencySetupCountdown(), /at least 00:01/i);
+
+  // Simulate user arrow keys setting 01:00 (60s)
+  timer.setEmergencySetupDuration(60);
+  assert.equal(timer.getCurrentItem().plannedDuration, 60);
+
+  // Enable Continuous Loop (e.g. Testimony Time 01:00 per person)
+  timer.configureEmergencyLoop({ enabled: true, mode: 'continuous' });
+  timer.startEmergencySetupCountdown();
+  timer.updateEmergencyMetadata({ eventName: 'Victory Night', segmentName: 'Testimony' });
+  assert.equal(timer.getSession().eventName, 'Victory Night');
+  assert.equal(timer.getCurrentItem().name, 'Testimony');
+
+  // Run full 60s -> in Continuous Loop, should immediately log Turn #1 and start Turn #2 at 60s!
+  rt.advance(60000);
+  assert.equal(timer.getSession().emergencyLoopTurnNumber, 2, 'Continuous loop must advance straight to Turn #2 at 00:00');
+  assert.equal(timer.getRemainingSeconds(), 60);
+  assert.equal(timer.getSession().completedSegmentRecords[0].loopTurnNumber, 1);
+  const groupId = timer.getSession().completedSegmentRecords[0].loopGroupId;
+  assert.ok(groupId, 'Loop turn record must carry loopGroupId');
+
+  // Switch to Approval Loop while Turn #2 is active
+  timer.configureEmergencyLoop({ enabled: true, mode: 'approval' });
+  rt.advance(66000); // 60s + 6s extra time
+  assert.equal(timer.getSession().status, 'TIME_UP', 'Approval loop must hold TIME UP until operator clicks End Turn');
+  assert.equal(timer.getSession().emergencyLoopTurnNumber, 2);
+
+  timer.advanceEmergencyLoopTurn();
+  assert.equal(timer.getSession().emergencyLoopTurnNumber, 3);
+  assert.equal(timer.getSession().completedSegmentRecords[1].loopTurnNumber, 2);
+  assert.equal(timer.getSession().completedSegmentRecords[1].approvalExtraTime, 6);
+
+  // Move to next activity 00:00 standby, then immediately click End Event without starting -> must NOT add 0s standby item
+  timer.prepareNextEmergencySetup();
+  assert.equal(timer.getSession().emergencyAwaitingSetup, true);
+  assert.equal(timer.getCurrentItem().plannedDuration, 0);
+  timer.completeEvent();
+  assert.equal(rt.history.length, 1);
+  assert.equal(rt.history[0].segmentRecords.length, 2, 'Unstarted 00:00 standby must not pollute report');
+  console.log('✓ TEST 6 PASSED: Instant 00:00 setup, Approval/Continuous Loop turns & clean report logging verified.');
+}
+
+// 7. Offline AI Arranger Prompt & Smart Paste Importer (AI format + messy human input + missing-time repair)
+{
+  const rt = createRuntime();
+  const sampleAI = [
+    '```text',
+    'EVENT: Sunday Celebration Service',
+    'DATE: 2026-12-13',
+    'START: 09:00 AM',
+    'END: 11:30 AM',
+    'MODE: approval',
+    '',
+    '1. Praise & Worship | 25:00 | Anchor: Sis Grace',
+    '   - High Praise | 15:00',
+    '   - Slow Worship | 10:00',
+    '2. Announcements | [MISSING TIME]',
+    '3. Word / Sermon | 45:00 | Anchor: Pastor John | Fixed',
+    '```'
+  ].join('\n');
+
+  const parsed = rt.parseProgrammeSmartPaste(sampleAI);
+  assert.equal(parsed.eventName, 'Sunday Celebration Service');
+  assert.equal(rt.normalizeClock(parsed.startTime), '09:00');
+  assert.equal(rt.normalizeClock(parsed.targetEndTime), '11:30');
+  assert.equal(parsed.rows.length, 5);
+  assert.equal(parsed.rows[3].name, 'Announcements');
+  assert.ok(parsed.rows[3].errors.length > 0, 'Missing time row must surface editable inline error');
+  assert.throws(() => rt.buildEventFromParsedDraft(parsed), /Announcements/);
+
+  // Fix highlighted missing row inline and compile valid EventModel
+  parsed.rows[3] = rt.validateParsedRow({ ...parsed.rows[3], durationText: '10:00' });
+  const builtEvent = rt.buildEventFromParsedDraft(parsed);
+  assert.equal(builtEvent.items.length, 3);
+  assert.equal(builtEvent.items[0].children.length, 2);
+  assert.equal(builtEvent.items[1].plannedDuration, 600);
+  assert.equal(builtEvent.items[2].isFlexible, false);
+
+  // Verify unstructured rough notes also parse cleanly
+  const humanNotes = `Opening Prayer 5 mins\nPraise and worship 25 mins (by Sis Joy)\n09:30 - 10:15 Sermon (Pastor Sam)`;
+  const roughParsed = rt.parseProgrammeSmartPaste(humanNotes);
+  assert.equal(roughParsed.rows.length, 3);
+  assert.equal(roughParsed.rows[0].durationText, '05:00');
+  assert.equal(roughParsed.rows[1].durationText, '25:00');
+  assert.equal(roughParsed.rows[1].personInCharge, 'Sis Joy');
+  assert.equal(roughParsed.rows[2].durationText, '45:00');
+  console.log('✓ TEST 7 PASSED: Offline AI Arranger & messy Smart Paste parsing, inline error detection & Event build verified.');
+}
+
+// 8. Live inline upcoming adding, editing, reordering & lock enforcement on completed/active items
+{
+  const rt = createRuntime();
+  const timer = rt.TimerEngine;
+  const s = timer.openEmergencyStandby(1200);
+  timer.startEmergencySetupCountdown();
+  const activeId = timer.getCurrentItem().id;
+
+  // Cannot edit or remove currently active item via inline upcoming API (locked!)
+  assert.throws(() => timer.updateUpcomingItemInline(activeId, { name: 'Hacked' }), /locked/i);
+  assert.throws(() => timer.removeUpcomingItemInline(activeId), /locked/i);
+
+  // Add two items below active item while running
+  timer.addUpcomingActivityInline({ afterItemId: activeId, name: 'Choir Ministration', durationSeconds: 600, personInCharge: 'Choir' });
+  timer.addUpcomingActivityInline({ name: 'Word / Sermon', durationSeconds: 1800 });
+  assert.deepEqual(JSON.parse(JSON.stringify(timer.getFlattenedItems().map(i => i.name))), ['Live Session', 'Choir Ministration', 'Word / Sermon']);
+
+  // Edit & reorder upcoming items seamlessly without touching live timer
+  const choirId = timer.getFlattenedItems()[1].id;
+  const wordId = timer.getFlattenedItems()[2].id;
+  timer.updateUpcomingItemInline(choirId, { name: 'Mass Choir', durationSeconds: 720 });
+  timer.reorderUpcomingItemsInline(wordId, choirId);
+  assert.deepEqual(JSON.parse(JSON.stringify(timer.getFlattenedItems().map(i => i.name))), ['Live Session', 'Word / Sermon', 'Mass Choir']);
+  console.log('✓ TEST 8 PASSED: Live running item lock, inline add under running event & drag reorder verified.');
+}
+
+console.log('>>> ALL STAGE FONT, TIMER PHASES, INSTANT EMERGENCY LOOP & SMART PASTE TESTS PASSED! <<<');

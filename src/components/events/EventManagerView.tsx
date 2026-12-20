@@ -19,7 +19,12 @@ import {
   ChevronUp,
   ArrowUp,
   ArrowDown,
-  Zap
+  Zap,
+  Sparkles,
+  Download,
+  Upload,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import { EventModel, ProgrammeItem } from '../../types';
 import { StorageService } from '../../services/storage';
@@ -28,8 +33,14 @@ import { EmergencyTimerModal } from '../live/EmergencyTimerModal';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { TimeAllocationCalculatorModal } from '../calculator/TimeAllocationCalculatorModal';
 import { ProgrammeExportModal } from '../programme/ProgrammeExportModal';
-import { resolveClockWindow } from '../../services/clockSchedule';
-import { validateProgrammeBudget } from '../../services/programmeBudget';
+import { SmartProgrammeImportModal } from '../builder/SmartProgrammeImportModal';
+import {
+  buildEventTransferExport,
+  DuplicateConflictResolution,
+  parseTransferPayload,
+  resolveAdditiveEventImport,
+  triggerJsonDownload
+} from '../../services/eventBundleTransfer';
 
 interface EventManagerViewProps {
   onStartEvent: (event: EventModel) => void;
@@ -51,6 +62,7 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [isEmergencyOpen, setIsEmergencyOpen] = useState(false);
+  const [isSmartImportOpen, setIsSmartImportOpen] = useState(false);
 
   // Modal states
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string; type: 'event' | 'template' } | null>(null);
@@ -58,6 +70,14 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
   const [exportEvent, setExportEvent] = useState<EventModel | null>(null);
   const [templateNamePrompt, setTemplateNamePrompt] = useState<{ event: EventModel; defaultName: string } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingConflictImport, setPendingConflictImport] = useState<{
+    incomingEvents: EventModel[];
+    duplicateCount: number;
+    isFullBackup?: boolean;
+    rawBackupJson?: string;
+  } | null>(null);
 
   const loadAllEvents = () => {
     const all = StorageService.getEvents();
@@ -73,22 +93,87 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const importPhoneProgramme = async (file?: File) => {
+  const commitImportedEvents = (
+    incomingEvents: EventModel[],
+    resolution: DuplicateConflictResolution
+  ) => {
+    const res = resolveAdditiveEventImport(incomingEvents, StorageService.getEvents(), resolution);
+    const savedList = [...res.addedEvents, ...res.replacedEvents];
+    for (const evt of savedList) {
+      StorageService.saveEvent(evt);
+    }
+    loadAllEvents();
+    const totalImported = savedList.length;
+    if (totalImported === 1) {
+      showToast(`Imported “${savedList[0].name}” alongside existing events.`);
+      onEditEvent(savedList[0]);
+    } else if (totalImported > 1) {
+      showToast(`Imported ${totalImported} events cleanly without overwriting unrelated data.`);
+    } else if (res.skippedCount > 0) {
+      showToast(`Skipped ${res.skippedCount} duplicate event(s).`);
+    }
+  };
+
+  const handleImportEventFile = async (file?: File) => {
     if (!file) return;
     try {
-      if (file.size > 2_000_000) throw new Error('Programme file exceeds the 2 MB import limit.');
-      let parsed: unknown;
-      try { parsed = JSON.parse(await file.text()); } catch (cause) { throw new Error(`Programme file is invalid JSON: ${(cause as Error).message}`); }
-      const imported = parsed as EventModel;
-      if (!imported || typeof imported.id !== 'string' || !imported.id || typeof imported.name !== 'string' || !imported.name.trim() || !Array.isArray(imported.items) || !imported.items.length) throw new Error('The file needs a programme ID, title, and activities.');
-      resolveClockWindow(imported);
-      validateProgrammeBudget(imported.items);
-      if (StorageService.getEventById(imported.id)) throw new Error(`“${imported.name}” is already saved here. Open that copy instead of overwriting it.`);
-      StorageService.saveEvent(imported);
-      loadAllEvents();
-      showToast(`Imported “${imported.name}” from the planner.`);
-      onEditEvent(imported);
-    } catch (cause) { console.error('TIMEFLOW phone programme import failed:', cause); showToast(`Import failed: ${(cause as Error).message}`); }
+      if (file.size > 5_000_000) throw new Error('File exceeds the 5 MB import limit.');
+      const text = await file.text();
+      const parsed = parseTransferPayload(text);
+      const existing = StorageService.getEvents();
+      const existingIds = new Set(existing.map(e => e.id));
+      const duplicateCount = parsed.events.filter(e => existingIds.has(e.id)).length;
+
+      if (parsed.kind === 'full_backup') {
+        setPendingConflictImport({
+          incomingEvents: parsed.events,
+          duplicateCount,
+          isFullBackup: true,
+          rawBackupJson: parsed.rawJson
+        });
+        return;
+      }
+
+      if (duplicateCount > 0) {
+        setPendingConflictImport({
+          incomingEvents: parsed.events,
+          duplicateCount
+        });
+        return;
+      }
+
+      commitImportedEvents(parsed.events, 'copy');
+    } catch (cause) {
+      console.error('TIMEFLOW event import failed:', cause);
+      showToast(`Import failed: ${(cause as Error).message}`);
+    }
+  };
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const handleExportSingleEventFile = (evt: EventModel) => {
+    try {
+      const out = buildEventTransferExport([evt]);
+      triggerJsonDownload(out.filename, out.json);
+      showToast(`Exported “${evt.name}” (${out.filename}) ready for WhatsApp/Bluetooth.`);
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+  };
+
+  const handleExportSelectedBundle = () => {
+    try {
+      const selected = events.filter(e => selectedIds.includes(e.id));
+      const out = buildEventTransferExport(selected);
+      triggerJsonDownload(out.filename, out.json);
+      showToast(`Exported ${out.count} events into ${out.filename}.`);
+      setSelectionMode(false);
+      setSelectedIds([]);
+    } catch (err) {
+      showToast((err as Error).message);
+    }
   };
 
   // Filter lists based on tab
@@ -250,8 +335,37 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-blue-500/30 bg-[#091022] px-4 py-2.5 text-sm font-bold text-blue-200">Import phone program<input type="file" accept=".json,.timeflow.json,application/json" className="sr-only" onChange={event => { void importPhoneProgramme(event.target.files?.[0]); event.target.value = ''; }} /></label>
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsSmartImportOpen(true)}
+            className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-600/20 hover:bg-indigo-600/30 px-4 py-2.5 text-sm font-bold text-indigo-200 transition-all"
+            title="Copy offline AI prompt or paste raw notes and export image/PDF"
+          >
+            <Sparkles className="w-4 h-4 text-indigo-300" />
+            <span>AI Prompt / Paste Notes</span>
+          </button>
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-blue-500/30 bg-[#091022] hover:bg-[#111C31] px-4 py-2.5 text-sm font-bold text-blue-200 transition-colors" title="Import 1 event (.timeflow.json), multiple bundled events (.timeflowpack.json), or extract events from a backup">
+            <Upload className="w-4 h-4 text-blue-400" />
+            <span>Import Event(s)</span>
+            <input type="file" accept=".json,.timeflow.json,.timeflowpack.json,application/json" className="sr-only" onChange={event => { void handleImportEventFile(event.target.files?.[0]); event.target.value = ''; }} />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectionMode(prev => !prev);
+              if (selectionMode) setSelectedIds([]);
+            }}
+            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-colors ${
+              selectionMode
+                ? 'border-amber-500 bg-amber-500/20 text-amber-200'
+                : 'border-[#1C2B48] bg-[#091022] hover:bg-[#111C31] text-slate-200'
+            }`}
+            title="Select multiple events to export together in one shareable file"
+          >
+            <CheckSquare className="w-4 h-4 text-amber-400" />
+            <span>{selectionMode ? 'Cancel Select' : 'Batch Export'}</span>
+          </button>
           {onOpenVoiceStudio && (
             <button
               onClick={onOpenVoiceStudio}
@@ -263,8 +377,12 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
           )}
 
           <button
-            onClick={() => setIsEmergencyOpen(true)}
+            onClick={() => {
+              TimerEngine.openEmergencyStandby(0);
+              onGoToLive?.();
+            }}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-sm shadow-md transition-all"
+            title="Open instant 00:00 emergency timer with arrow keys, Spacebar start, and Loop mode"
           >
             <Zap className="w-4 h-4 fill-current" />
             <span>Emergency Timer</span>
@@ -333,6 +451,33 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
         </div>
       </div>
 
+      {/* Multi-Event Batch Export Bar */}
+      {selectionMode && (
+        <div className="max-w-7xl mx-auto mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/20 px-4 py-3">
+          <div className="text-xs font-bold text-amber-200">
+            Select one or multiple events below to export together into a shareable file ({selectedIds.length} selected).
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds(list.map(e => e.id))}
+              className="rounded-xl border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10"
+            >
+              Select Visible ({list.length})
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={handleExportSelectedBundle}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-1.5 text-xs font-black text-black disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Selected ({selectedIds.length})</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main List Table / Cards View */}
       <div className="max-w-7xl mx-auto mt-6">
         {list.length === 0 ? (
@@ -362,17 +507,32 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
           <div className="space-y-4">
             {list.map((event) => {
               const isExpanded = expandedEventId === event.id;
+              const isSelected = selectedIds.includes(event.id);
               const totalDurationFormatted = calculateTotalMinutes(event.items);
 
               return (
                 <div
                   key={event.id}
-                  className="rounded-2xl bg-[#0A1124] border border-[#1C2B48] p-5 hover:border-slate-700 transition-all shadow-lg"
+                  className={`rounded-2xl bg-[#0A1124] border p-5 transition-all shadow-lg ${
+                    isSelected ? 'border-amber-400 ring-2 ring-amber-500/30' : 'border-[#1C2B48] hover:border-slate-700'
+                  }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     {/* Event Identity Info */}
                     <div className="flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
+                        {selectionMode && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectId(event.id)}
+                            className={`p-1 rounded-lg border transition-colors ${
+                              isSelected ? 'border-amber-400 bg-amber-500/20 text-amber-300' : 'border-slate-600 text-slate-400 hover:text-white'
+                            }`}
+                            aria-label={`Select ${event.name}`}
+                          >
+                            {isSelected ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+                          </button>
+                        )}
                         <span className="text-lg font-bold text-white tracking-tight">
                           {event.name}
                         </span>
@@ -446,6 +606,16 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
                       </button>
 
                       <button type="button" onClick={() => setExportEvent(event)} className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-bold text-blue-200">Generate Programme</button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleExportSingleEventFile(event)}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-xs border border-emerald-500/30 transition-colors"
+                        title="Export this single event (.timeflow.json) to send via WhatsApp or Bluetooth"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export File</span>
+                      </button>
 
                       {/* CALCULATE TIME (Requirement 12-15) */}
                       <button
@@ -643,6 +813,23 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
 
       {exportEvent && <ProgrammeExportModal event={exportEvent} onClose={() => setExportEvent(null)} />}
 
+      <SmartProgrammeImportModal
+        isOpen={isSmartImportOpen}
+        onClose={() => setIsSmartImportOpen(false)}
+        onSavedOnly={(evt) => {
+          loadAllEvents();
+          showToast(`Saved “${evt.name}” (${evt.items.length} activities).`);
+        }}
+        onSavedAndExportImage={(evt) => {
+          loadAllEvents();
+          setExportEvent(evt);
+        }}
+        onSavedAndEditInBuilder={(evt) => {
+          loadAllEvents();
+          onEditEvent(evt);
+        }}
+      />
+
       {/* Embedded Event Calculator Modal (Requirement 12-15) */}
       {calculatorEvent && (
         <TimeAllocationCalculatorModal
@@ -679,6 +866,89 @@ export const EventManagerView: React.FC<EventManagerViewProps> = ({
           onGoToLive?.();
         }}
       />
+
+      {/* Event Import Conflict / Full-Backup Options Modal */}
+      {pendingConflictImport && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Resolve event import options"
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-blue-500/40 bg-[#0A1120] p-6 text-white shadow-2xl space-y-4">
+            <h3 className="text-lg font-black uppercase tracking-tight text-blue-300">
+              {pendingConflictImport.isFullBackup ? 'Full Database Backup Detected' : 'Duplicate Event ID Found'}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {pendingConflictImport.isFullBackup
+                ? `This backup contains ${pendingConflictImport.incomingEvents.length} valid event(s) plus history/settings. You can import just its events alongside your current list, or restore the full database.`
+                : `${pendingConflictImport.duplicateCount} of ${pendingConflictImport.incomingEvents.length} incoming event(s) match IDs already saved on this laptop. Choose how to import cleanly:`}
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const listToSave = pendingConflictImport.incomingEvents;
+                  setPendingConflictImport(null);
+                  commitImportedEvents(listToSave, 'copy');
+                }}
+                className="w-full rounded-2xl bg-blue-600 hover:bg-blue-500 px-4 py-2.5 text-xs font-black text-white"
+              >
+                Import as New Copy (Keep Both Safely)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const listToSave = pendingConflictImport.incomingEvents;
+                  setPendingConflictImport(null);
+                  commitImportedEvents(listToSave, 'replace');
+                }}
+                className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs font-black text-black"
+              >
+                Update Matching Event(s) (Keep All Other Events)
+              </button>
+              {pendingConflictImport.duplicateCount > 0 && !pendingConflictImport.isFullBackup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const listToSave = pendingConflictImport.incomingEvents;
+                    setPendingConflictImport(null);
+                    commitImportedEvents(listToSave, 'skip');
+                  }}
+                  className="w-full rounded-2xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-200"
+                >
+                  Skip Existing &amp; Import Only New Events
+                </button>
+              )}
+              {pendingConflictImport.isFullBackup && pendingConflictImport.rawBackupJson && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const raw = pendingConflictImport.rawBackupJson!;
+                    setPendingConflictImport(null);
+                    if (StorageService.importBackup(raw)) {
+                      loadAllEvents();
+                      showToast('Restored full database backup.');
+                    } else {
+                      showToast('Failed to restore full backup.');
+                    }
+                  }}
+                  className="w-full rounded-2xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/50 px-4 py-2.5 text-xs font-bold text-rose-200"
+                >
+                  Restore Whole Database (Replaces All Current Data)
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPendingConflictImport(null)}
+                className="w-full rounded-2xl border border-slate-700 px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

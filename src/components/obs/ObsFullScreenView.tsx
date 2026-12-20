@@ -94,6 +94,16 @@ export const ObsFullScreenView: React.FC = () => {
   const isTimeUp = derived.phase === 'TIME_UP_BLINK' || derived.phase === 'EXTRA_TIME_BLINK';
   const isGrace = derived.phase === 'GRACE';
   const isEndingSoon = derived.phase === 'TIME_UP_IN';
+  const isLiveCountdown = derived.phase === 'COUNTDOWN' && timerStatus !== 'UPCOMING' && !isPaused;
+  const obsBgClass = isTransparent
+    ? 'bg-transparent'
+    : isTimeUp || derived.phase === 'END_OF_EVENT'
+    ? 'bg-[#1A0404]'
+    : isEndingSoon || isGrace
+    ? 'bg-[#120D03]'
+    : isLiveCountdown
+    ? 'bg-[#021A42]'
+    : 'bg-black';
 
   const statusBadgeText = derived.phase === 'END_OF_EVENT'
     ? 'END OF EVENT'
@@ -119,103 +129,62 @@ export const ObsFullScreenView: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen text-white flex flex-col justify-between p-6 sm:p-10 select-none relative overflow-hidden font-sans ${
-        isTransparent ? 'bg-transparent' : 'bg-[#060A14]'
-      }`}
+      className={`min-h-screen text-white flex flex-col justify-between px-4 sm:px-8 py-4 sm:py-6 select-none relative overflow-hidden font-sans transition-colors duration-300 ${obsBgClass}`}
     >
-      {/* Ambient background glow */}
-      {!isTransparent && (
-        <>
-          <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[700px] h-[350px] bg-blue-600/5 blur-[120px] rounded-full" />
-          {isEndingSoon && (
-            <div className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-amber-500/10 blur-[140px] rounded-full" />
-          )}
-          {isTimeUp && (
-            <div className="pointer-events-none absolute inset-0 bg-red-600/10 animate-pulse" />
-          )}
-        </>
+      {!isTransparent && isTimeUp && (
+        <div className="pointer-events-none absolute inset-0 bg-red-600/10 animate-pulse" />
       )}
 
-      {/* TOP HEADER BAR (Directly matching App Full Display) */}
-      <header className="flex items-center justify-between relative z-10 w-full">
-        {/* Left: Brand + PUBLIC DISPLAY subtitle */}
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-full bg-[#2563EB] flex items-center justify-center shadow-lg shadow-blue-600/30 overflow-hidden">
-            <img src={brandIcon} alt="TIMEFLOW" className="h-7 w-7 object-contain" />
-          </div>
+      {/* TOP FREE SPACE: Brand, Event Title, Activity Name, Local Clock */}
+      <header className="flex flex-wrap items-center justify-between gap-3 relative z-10 w-full">
+        <div className="flex items-center gap-3">
+          <img src={brandIcon} alt="TIMEFLOW" className="h-8 w-8 object-contain" />
           <div>
-            <div className="text-base sm:text-lg font-black tracking-tight text-white leading-none">
-              TIMEFLOW
+            <div data-tf-event-title className="text-xs sm:text-sm font-black uppercase tracking-[0.18em] text-slate-200 leading-none">
+              {eventTitle || 'TIMEFLOW'}
             </div>
-            <div className="mt-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.24em] text-blue-400">
-              PUBLIC DISPLAY
+            <div className={`mt-1 text-[10px] font-extrabold uppercase tracking-[0.22em] ${statusBadgeColor}`}>
+              {statusBadgeText}
             </div>
           </div>
         </div>
 
-        {/* Center: Event Title with Amber Underline Accent */}
-        <div className="text-center">
-          <div data-tf-event-title className="text-xs sm:text-sm font-extrabold uppercase tracking-[0.2em] text-slate-300">
-            {eventTitle || 'SUNDAY SERVICE'}
-          </div>
-          <div className="w-10 h-[2.5px] bg-[#F5B034] rounded-full mx-auto mt-1.5 shadow-[0_0_8px_rgba(245,176,52,0.6)]" />
+        <div className="flex-1 min-w-[200px] text-center px-2">
+          <h1 data-tf-title className="text-xl sm:text-3xl md:text-4xl font-black uppercase tracking-tight text-white leading-tight truncate">
+            {currentSegmentName || 'PRAISE & WORSHIP'}
+          </h1>
         </div>
 
-        {/* Right: Broadcast Status Tag / Live indicator */}
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] shadow-[0_0_10px_#22C55E] animate-pulse" />
-          <span className="text-slate-300 text-xs font-bold font-mono uppercase tracking-wider">LIVE FEED</span>
+        <div className="rounded-xl border border-white/15 bg-black/30 px-3.5 py-1.5 text-right backdrop-blur-sm">
+          <div className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">Local Time</div>
+          <div className="whitespace-nowrap font-mono text-base sm:text-lg font-black text-white">
+            {currentTimeStr || eventClockTime || '--:--'}
+          </div>
         </div>
       </header>
 
-      {/* CENTER HERO SECTION */}
-      <main className="flex-1 flex flex-col items-center justify-center text-center my-auto py-6 sm:py-8 relative z-10 w-full">
-        {/* Status Pill Badge — Middle Centered */}
-        <div className={`text-xs sm:text-sm md:text-base font-black uppercase tracking-[0.24em] mb-4 sm:mb-6 ${statusBadgeColor}`}>
-          {statusBadgeText}
-        </div>
-
-        {/* 1. TOP: Title & Local Time Side-by-Side — Middle Centered */}
-        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 md:gap-10 max-w-7xl px-4 z-10 mb-2 sm:mb-4">
-          <h1 data-tf-title className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-black uppercase tracking-tight text-white font-condensed leading-none drop-shadow-md text-center max-w-4xl">
-            {currentSegmentName || 'PRAISE & WORSHIP'}
-          </h1>
-
-          <div className="min-w-[180px] sm:min-w-[200px] rounded-2xl border border-white/15 bg-white/[0.04] px-5 py-3.5 sm:px-6 sm:py-4 text-center shadow-xl backdrop-blur-sm">
-            <div className="text-[10px] sm:text-xs font-black uppercase tracking-[0.24em] text-slate-400">Local time</div>
-            <div className="mt-1 sm:mt-1.5 whitespace-nowrap font-mono text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
-              {currentTimeStr || eventClockTime || '09:42 AM'}
-            </div>
-            <div className="mt-1 sm:mt-1.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em] text-blue-400">Current clock</div>
-          </div>
-        </div>
-
-        {/* 2. MIDDLE: Giant Timer Numerals in Craze Font — Fully Centralized */}
-        <div className="my-2 sm:my-4 flex items-center justify-center w-full">
+      {/* CENTER HERO SECTION: Giant Full-Width Countdown */}
+      <main className="flex-1 flex flex-col items-center justify-center text-center relative z-10 w-full min-h-0">
+        <div className="flex items-center justify-center w-full">
           <CrazeTimerDisplay derived={derived} variant="obs-full" useAppearanceVar />
         </div>
-
-        {/* 3. BOTTOM: Up Next Subtitle — Down Below, Middle Centered */}
-        {nextSegmentName && (
-          <div className="flex items-center justify-center gap-2 mt-4 sm:mt-6 text-sm sm:text-lg md:text-xl uppercase tracking-wider text-center">
-            <span className="text-slate-400 font-bold">NEXT</span>
-            <span className="text-white font-black font-condensed text-base sm:text-xl md:text-2xl">
-              {nextSegmentName}
-            </span>
-          </div>
-        )}
       </main>
 
-      {/* BOTTOM FOOTER BAR (Matching App Full Display) */}
-      <footer className="flex items-center justify-between text-[10px] sm:text-xs font-bold uppercase tracking-[0.18em] relative z-10 text-slate-400 pt-4">
-        {/* Left: EVENT LIVE indicator */}
+      {/* BOTTOM FREE SPACE */}
+      <footer className="flex flex-wrap items-center justify-between gap-3 text-xs font-bold uppercase tracking-[0.16em] relative z-10 text-slate-300 pt-2">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E] shadow-[0_0_10px_#22C55E] animate-pulse" />
-          <span className="text-slate-300">EVENT LIVE</span>
+          <span className="text-slate-200">LIVE FEED</span>
         </div>
 
-        {/* Right: Controlled By TIMEFLOW */}
-        <div className="text-slate-500 font-mono text-[9px] sm:text-[10px] tracking-[0.2em]">
+        {nextSegmentName && derived.phase !== 'END_OF_EVENT' && (
+          <div className="flex items-center gap-2 text-xs sm:text-base uppercase tracking-wider text-center">
+            <span className="text-slate-400 font-bold">NEXT:</span>
+            <span className="text-white font-black">{nextSegmentName}</span>
+          </div>
+        )}
+
+        <div className="text-slate-400/80 font-mono text-[10px] tracking-[0.2em]">
           CONTROLLED BY TIMEFLOW
         </div>
       </footer>

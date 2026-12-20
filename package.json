@@ -8,7 +8,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "test": "node verifyAll.mjs && node verifyRuntime.mjs && node tests/qa_changes.mjs && node verifyProgramme.mjs && node tests/clock_schedule_manager.mjs && node verifyRelay.mjs && node tests/subsegment_intelligence.mjs && node tests/offline_planner.mjs && node tests/display_sync_ordering.mjs && node tests/live_session_remote.mjs && node tests/phone_relay.mjs && node tests/background_pulse.mjs && node tests/updater_contracts.mjs && node tests/storage_durable_contracts.mjs && node tests/flip_and_subtract_timer.mjs && node tests/craze_timer_phases_and_emergency.mjs",
+    "test": "node verifyAll.mjs && node verifyRuntime.mjs && node tests/qa_changes.mjs && node verifyProgramme.mjs && node tests/clock_schedule_manager.mjs && node verifyRelay.mjs && node tests/subsegment_intelligence.mjs && node tests/offline_planner.mjs && node tests/display_sync_ordering.mjs && node tests/live_session_remote.mjs && node tests/phone_relay.mjs && node tests/background_pulse.mjs && node tests/updater_contracts.mjs && node tests/storage_durable_contracts.mjs && node tests/flip_and_subtract_timer.mjs && node tests/craze_timer_phases_and_emergency.mjs && node tests/plan_upgrades.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "electron:dev": "electron .",
@@ -63,6 +63,7 @@
     "@capacitor/cli": "^8.6.0",
     "@capacitor/core": "^8.6.0",
     "@capacitor/ios": "^8.6.0",
+    "@fontsource/inter": "^5.3.2",
     "clsx": "^2.1.1",
     "electron-updater": "^6.8.9",
     "lucide-react": "^0.475.0",

@@ -13,11 +13,19 @@ import {
   CheckCircle2,
   Zap,
   BookmarkPlus,
-  Flag
+  Flag,
+  Lock,
+  Plus,
+  Edit3,
+  Trash2,
+  GripVertical,
+  Repeat,
+  Check
 } from 'lucide-react';
 import { TimerEngine } from '../../services/timerEngine';
 import { ActiveEventSession, ScheduleMode, EventModel } from '../../types';
 import { formatSeconds, formatDurationHuman } from '../../utils/timeFormatters';
+import { parseDurationInput, durationInput } from '../../utils/timeInput';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { DisplaySync } from '../../services/displaySync';
 import { RecoveryAdvisorModal } from './RecoveryAdvisorModal';
@@ -26,10 +34,10 @@ import { LiveProgrammeTools } from './LiveProgrammeTools';
 import { UpcomingProgrammeEditor } from './UpcomingProgrammeEditor';
 import { SchedulePolicyDialog } from './SchedulePolicyDialog';
 import { StorageService } from '../../services/storage';
-import { FlipClockTimer } from '../common/FlipClockTimer';
 import { deriveTimerDisplayPhase } from '../../utils/timerPhase';
 import { CrazeTimerDisplay } from '../common/CrazeTimerDisplay';
 import { EmergencyTimerModal } from './EmergencyTimerModal';
+import { InstantEmergencyView } from './InstantEmergencyView';
 
 interface LiveControlRoomProps {
   onCompleteEvent: () => void;
@@ -50,9 +58,18 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [customGraceMinutes, setCustomGraceMinutes] = useState<string>('5');
   const [showCustomGraceInput, setShowCustomGraceInput] = useState<boolean>(false);
-  const [timerStyle, setTimerStyle] = useState<'flip' | 'classic'>('classic');
   const [showEmergencyNextModal, setShowEmergencyNextModal] = useState<boolean>(false);
   const [savedAsProgramme, setSavedAsProgramme] = useState<boolean>(false);
+  const [quickAddTitle, setQuickAddTitle] = useState<string>('');
+  const [quickAddDuration, setQuickAddDuration] = useState<string>('10:00');
+  const [quickAddAnchor, setQuickAddAnchor] = useState<string>('');
+  const [quickAddAfterId, setQuickAddAfterId] = useState<string | null>(null);
+  const [quickAddError, setQuickAddError] = useState<string>('');
+  const [editingUpcomingId, setEditingUpcomingId] = useState<string | null>(null);
+  const [editingUpcomingTitle, setEditingUpcomingTitle] = useState<string>('');
+  const [editingUpcomingDuration, setEditingUpcomingDuration] = useState<string>('');
+  const [editingUpcomingAnchor, setEditingUpcomingAnchor] = useState<string>('');
+  const [draggedUpcomingId, setDraggedUpcomingId] = useState<string | null>(null);
 
   useEffect(() => {
     const current = TimerEngine.getSession();
@@ -96,7 +113,7 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
       }
     },
     onEmergencyStop: () => TimerEngine.emergencyStop()
-  }, Boolean(session));
+  }, Boolean(session) && !session?.isEmergencyMode);
 
   if (!session) {
     const recoverable = StorageService.getActiveSession();
@@ -228,10 +245,74 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
     );
   }
 
+  if (session.isEmergencyMode && session.emergencyAwaitingSetup && !isFinalHold) {
+    return (
+      <div className="w-full max-w-[1600px] mx-auto px-2 sm:px-6 py-3 sm:py-5 animate-fadeIn font-sans">
+        <InstantEmergencyView
+          session={session}
+          onRequestDiscard={() => setShowDiscardDialog(true)}
+        />
+        {showDiscardDialog && <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/80 p-4"><div role="dialog" aria-modal="true" aria-label="Discard live event" className="w-full max-w-md space-y-4 rounded-2xl border border-red-500/40 bg-[#10203a] p-6"><h2 className="text-xl font-bold">Discard this live event?</h2><p className="text-sm text-slate-300">This clears the running timer for “{session.eventName}”. The saved program stays available. This action cannot restore the current run.</p><div className="flex justify-end gap-2"><button className="tf-button" onClick={() => setShowDiscardDialog(false)}>Keep running</button><button className="tf-button !bg-red-700" onClick={() => { TimerEngine.discardActiveSession(); setShowDiscardDialog(false); onDiscardEvent(); }}>Discard event</button></div></div></div>}
+      </div>
+    );
+  }
+
+  const handleQuickAddSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQuickAddError('');
+    try {
+      const secs = parseDurationInput(quickAddDuration);
+      if (secs <= 0) throw new Error('Enter duration > 00:00.');
+      const lastItem = flattenedItems[flattenedItems.length - 1];
+      TimerEngine.addUpcomingActivityInline({
+        afterItemId: quickAddAfterId || lastItem?.id,
+        name: quickAddTitle.trim() || 'Next Activity',
+        durationSeconds: secs,
+        personInCharge: quickAddAnchor.trim() || undefined
+      });
+      setQuickAddTitle('');
+      setQuickAddAnchor('');
+      setQuickAddAfterId(null);
+    } catch (err) {
+      setQuickAddError((err as Error).message);
+    }
+  };
+
+  const hasUpcomingActivities = session.activeItemIndex + 1 < flattenedItems.length;
+
   return (
     <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5 animate-fadeIn font-sans">
       <LiveProgrammeTools />
       {session.clockAdjustmentWarning && <div role="alert" className="rounded-xl border border-amber-500/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">{session.clockAdjustmentWarning}</div>}
+      {session.isEmergencyMode && (
+        <div className="rounded-2xl border border-amber-500/40 bg-[#0d172b] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 border border-amber-400/40 px-3 py-1 text-xs font-black uppercase text-amber-300">
+              <Zap className="w-3.5 h-3.5 fill-current" />
+              <span>Emergency Live</span>
+            </span>
+            <input
+              type="text"
+              aria-label="Emergency whole event name"
+              value={session.eventName}
+              onChange={e => TimerEngine.updateEmergencyMetadata({ eventName: e.target.value })}
+              placeholder="Whole Event Name (optional)"
+              className="rounded-xl border border-[#1E2E4A] bg-[#060A14] px-3 py-1.5 text-xs font-bold text-white focus:border-blue-500 focus:outline-none min-w-[190px]"
+            />
+            <input
+              type="text"
+              aria-label="Current live session label"
+              value={currentItem?.name || ''}
+              onChange={e => TimerEngine.updateEmergencyMetadata({ segmentName: e.target.value })}
+              placeholder="Live Session Label (optional)"
+              className="rounded-xl border border-[#1E2E4A] bg-[#060A14] px-3 py-1.5 text-xs font-bold text-slate-200 focus:border-blue-500 focus:outline-none min-w-[190px]"
+            />
+          </div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Timer, Loop & Turn controls arranged below countdown
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-500/20 bg-[#0d172b] px-4 py-3 text-sm">
         <button className="tf-button !bg-blue-700" onClick={() => setShowUpcomingEditor(true)}>Edit upcoming activities</button>
         {session.targetEndTimestamp && <><span>Target {new Date(session.targetEndTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span>Projected {TimerEngine.getDeadlineStatus() ? new Date(TimerEngine.getDeadlineStatus()!.projectedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span></>}
@@ -386,7 +467,13 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
         {/* ======================================================== */}
         <div className="lg:col-span-8 space-y-5">
           {/* Main Pro Stage Card */}
-          <div className="relative overflow-hidden rounded-[26px] bg-[#0A101D] border border-[#1C2B48] p-6 sm:p-10 shadow-2xl flex flex-col justify-between min-h-[460px]">
+          <div className={`relative overflow-hidden rounded-[26px] border border-[#1C2B48] p-5 sm:p-7 shadow-2xl flex flex-col justify-between min-h-[360px] transition-colors duration-300 ${
+            derived.phase === 'TIME_UP_BLINK' || derived.phase === 'EXTRA_TIME_BLINK'
+              ? 'bg-[#1A0404]'
+              : derived.phase === 'COUNTDOWN' && !session.isPaused
+              ? 'bg-[#021A42]'
+              : 'bg-black'
+          }`}>
             {/* Top row: CURRENTLY (left) + ON TIME status pill (right) */}
             <div className="flex items-center justify-between w-full">
               <span className="text-xs font-extrabold uppercase tracking-[0.25em] text-slate-400">
@@ -419,26 +506,15 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
             </div>
 
             {/* Middle Center Content: Title + Giant Numerals + Subtitle */}
-            <div className="my-auto text-center py-6">
+            <div className="my-auto text-center py-3">
               {/* Segment Title in Condensed Bold Typography */}
               <h1 className="text-3xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight text-white font-condensed leading-none">
                 {currentItem?.name || 'Programme Ended'}
               </h1>
 
-              {/* COUNTDOWN TIMER: Craze Bold Commanding Display (Default) or Optional Flip Clock */}
+              {/* COUNTDOWN TIMER: Tall Commanding Bold Stage Display */}
               <div className="my-2 sm:my-4 flex justify-center w-full">
-                {timerStyle === 'classic' ? (
-                  <CrazeTimerDisplay derived={derived} variant="control" />
-                ) : (
-                  <FlipClockTimer
-                    seconds={isGrace ? graceRemaining : remainingSeconds}
-                    status={session.status}
-                    isPaused={session.isPaused}
-                    onAdjustTime={(delta) => TimerEngine.extendCurrentTime(delta)}
-                    showControls={false}
-                    className="py-1"
-                  />
-                )}
+                <CrazeTimerDisplay derived={derived} variant="control" />
               </div>
 
               {/* Subtitle: "OF 15:00 ALLOCATED" */}
@@ -463,25 +539,29 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
             </div>
 
             {/* QUICK ADJUST TIME (+ / -) Section */}
-            <div className="mt-8 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="mt-5 space-y-2.5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-slate-400">
-                  ADJUST TIME (+ / −)
+                  TIMER CONTROLS &amp; TIME ADJUSTMENT (+ / −)
                 </div>
-                <div className="flex items-center gap-1 bg-[#0b1220] p-1 rounded-lg border border-[#1e2e4a]">
-                  <button
-                    onClick={() => setTimerStyle('classic')}
-                    className={`px-2.5 py-0.5 rounded text-[10px] font-bold transition-colors ${timerStyle === 'classic' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    Craze Bold
-                  </button>
-                  <button
-                    onClick={() => setTimerStyle('flip')}
-                    className={`px-2.5 py-0.5 rounded text-[10px] font-bold transition-colors ${timerStyle === 'flip' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                  >
-                    Flip Clock
-                  </button>
-                </div>
+                {!session.isEmergencyMode && (
+                  <div className="flex items-center gap-1 bg-[#0b1220] p-1 rounded-xl border border-[#1e2e4a]">
+                    <button
+                      type="button"
+                      onClick={() => TimerEngine.setRunMode('approval')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase transition-colors ${session.runMode === 'approval' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Approval Mode
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => TimerEngine.setRunMode('continuous')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase transition-colors ${session.runMode === 'continuous' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Continuous Auto
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -575,15 +655,16 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
               </div>
             </div>
 
-            {/* PRIMARY ACTION BUTTONS (RESUME / PAUSE + NEXT ACTIVITY) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-8">
+            {/* PRIMARY ACTION BUTTONS (PAUSE / RESTART / NEXT / LOOP UNDER TIMER) */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-6">
               {/* RESUME / PAUSE BUTTON */}
               <button
+                type="button"
                 onClick={() => {
                   if (session.isPaused) TimerEngine.resumeTimer();
                   else TimerEngine.pauseTimer();
                 }}
-                className={`py-4 px-6 rounded-2xl text-sm font-extrabold tracking-wider uppercase transition-all flex items-center justify-center gap-2.5 border shadow-lg ${session.isPaused
+                className={`py-4 px-5 rounded-2xl text-sm font-extrabold tracking-wider uppercase transition-all flex items-center justify-center gap-2 border shadow-lg ${session.isPaused
                     ? 'bg-[#111C31] hover:bg-[#182642] text-emerald-400 border-emerald-500/40'
                     : 'bg-[#111C31] hover:bg-[#182642] text-slate-200 hover:text-white border-[#1E2E4A]'
                   }`}
@@ -591,29 +672,52 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                 {session.isPaused ? (
                   <>
                     <Play className="w-4 h-4 fill-current text-emerald-400" />
-                    <span>▷ RESUME</span>
+                    <span>RESUME</span>
                   </>
                 ) : (
                   <>
                     <Pause className="w-4 h-4 fill-current text-amber-400" />
-                    <span>⏸ PAUSE</span>
+                    <span>PAUSE</span>
                   </>
                 )}
               </button>
 
-              {/* NEXT ACTIVITY / OPERATOR APPROVAL BUTTON */}
+              {/* RESTART ACTIVITY TIMER */}
+              <button
+                type="button"
+                onClick={() => TimerEngine.restartCurrentSegment()}
+                className="py-4 px-4 rounded-2xl text-xs sm:text-sm font-extrabold tracking-wider uppercase transition-all flex items-center justify-center gap-2 bg-[#111C31] hover:bg-[#182642] text-slate-200 hover:text-white border border-[#1E2E4A] shadow-lg"
+                title="Restart the current timer from its full allocated time"
+              >
+                <RotateCcw className="w-4 h-4 text-blue-400" />
+                <span>Restart</span>
+              </button>
+
+              {/* NEXT ACTIVITY / EMERGENCY ACTION BUTTONS */}
               {session.isEmergencyMode ? (
                 <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {hasUpcomingActivities ? (
+                    <button
+                      type="button"
+                      onClick={() => TimerEngine.nextSegment()}
+                      className="sm:col-span-1 py-4 px-3 rounded-2xl text-xs font-black tracking-wider uppercase transition-all bg-[#2563EB] hover:bg-blue-500 text-white flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(37,99,235,0.4)]"
+                    >
+                      <FastForward className="w-4 h-4 fill-current" />
+                      <span>Next Queued</span>
+                    </button>
+                  ) : null}
                   <button
-                    onClick={() => setShowEmergencyNextModal(true)}
-                    className="sm:col-span-2 py-4 px-6 rounded-2xl text-sm font-black tracking-wider uppercase transition-all bg-amber-500 hover:bg-amber-400 text-black flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(245,158,11,0.45)]"
+                    type="button"
+                    onClick={() => TimerEngine.prepareNextEmergencySetup()}
+                    className={`${hasUpcomingActivities ? 'sm:col-span-1' : 'sm:col-span-2'} py-4 px-3 rounded-2xl text-xs sm:text-sm font-black tracking-wider uppercase transition-all bg-amber-500 hover:bg-amber-400 text-black flex items-center justify-center gap-2 shadow-[0_0_25px_rgba(245,158,11,0.45)]`}
                   >
                     <Zap className="w-4 h-4 fill-current" />
-                    <span>Next Activity (Set Time)</span>
+                    <span>Next at 00:00</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => TimerEngine.completeEvent()}
-                    className="py-4 px-4 rounded-2xl text-xs font-black tracking-wider uppercase transition-all bg-emerald-700 hover:bg-emerald-600 text-white flex items-center justify-center gap-1.5"
+                    className="py-4 px-3 rounded-2xl text-xs font-black tracking-wider uppercase transition-all bg-emerald-700 hover:bg-emerald-600 text-white flex items-center justify-center gap-1.5"
                     title="Conclude Emergency Event and show END OF EVENT screen"
                   >
                     <Flag className="w-4 h-4" />
@@ -622,20 +726,21 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                 </div>
               ) : (
                 <button
+                  type="button"
                   onClick={() => TimerEngine.nextSegment()}
-                  className={`sm:col-span-2 py-4 px-8 rounded-2xl text-sm font-black tracking-wider uppercase transition-all transform hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-3 ${session.runMode === 'approval' && isTimeUp
+                  className={`sm:col-span-2 py-4 px-6 rounded-2xl text-sm font-black tracking-wider uppercase transition-all transform hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-3 ${session.runMode === 'approval' && isTimeUp
                       ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-[0_0_30px_rgba(217,119,6,0.6)]'
                       : 'bg-[#2563EB] hover:bg-blue-600 text-white shadow-[0_0_30px_rgba(37,99,235,0.4)]'
                     }`}
                 >
                   {session.runMode === 'approval' && isTimeUp ? (
                     <>
-                      <span>APPROVE & ADVANCE (+{formatSeconds(Math.abs(remainingSeconds))} EXTRA)</span>
+                      <span>APPROVE &amp; ADVANCE (-{formatSeconds(Math.abs(remainingSeconds))} EXTRA)</span>
                       <CheckCircle2 className="w-5 h-5 fill-current" />
                     </>
                   ) : session.runMode === 'approval' ? (
                     <>
-                      <span>NEXT ACTIVITY (APPROVAL MODE)</span>
+                      <span>NEXT ACTIVITY (APPROVAL)</span>
                       <FastForward className="w-4 h-4 fill-current" />
                     </>
                   ) : (
@@ -647,6 +752,63 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                 </button>
               )}
             </div>
+
+            {/* UNIFIED EMERGENCY LOOP & SECONDARY TIMER ACTIONS UNDER TIMER */}
+            {session.isEmergencyMode && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-[#080F1F]/90 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => TimerEngine.configureEmergencyLoop({ enabled: !session.emergencyLoopEnabled, mode: session.emergencyLoopMode || 'approval' })}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black uppercase transition-colors ${
+                      session.emergencyLoopEnabled ? 'bg-blue-600 text-white shadow-md' : 'bg-[#111C31] border border-[#1E2E4A] text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Repeat className="w-3.5 h-3.5" />
+                    <span>Loop: {session.emergencyLoopEnabled ? `ON (#${session.emergencyLoopTurnNumber || 1})` : 'OFF'}</span>
+                  </button>
+                  {session.emergencyLoopEnabled && (
+                    <div className="flex rounded-xl border border-[#1E2E4A] bg-[#060A14] p-0.5 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => TimerEngine.configureEmergencyLoop({ enabled: true, mode: 'approval' })}
+                        className={`px-2.5 py-1 rounded-lg ${session.emergencyLoopMode === 'approval' ? 'bg-amber-500 text-black' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        Approval
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => TimerEngine.configureEmergencyLoop({ enabled: true, mode: 'continuous' })}
+                        className={`px-2.5 py-1 rounded-lg ${session.emergencyLoopMode === 'continuous' ? 'bg-emerald-500 text-black' : 'text-slate-400 hover:text-white'}`}
+                      >
+                        Continuous
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {session.emergencyLoopEnabled && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => TimerEngine.advanceEmergencyLoopTurn()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-2 text-xs font-black uppercase text-black shadow-md"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>End Turn &amp; Restart Loop</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => TimerEngine.configureEmergencyLoop({ enabled: false, mode: session.emergencyLoopMode || 'approval' })}
+                      className="rounded-xl border border-slate-700 bg-[#111C31] hover:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-300"
+                    >
+                      Reset Loop
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <button className="mt-3 w-full rounded-xl border border-red-500/40 px-4 py-3 text-sm font-bold text-red-300 hover:bg-red-950/30" onClick={() => setShowDiscardDialog(true)}>Discard live event</button>
           </div>
 
@@ -709,74 +871,235 @@ export const LiveControlRoom: React.FC<LiveControlRoomProps> = ({
                 </div>
               </div>
 
-              {/* Vertical Stepper List */}
-              <div className="mt-6 space-y-1 relative">
-                {/* Connected subtle vertical guideline */}
-                <div className="absolute left-[9px] top-3 bottom-3 w-[1.5px] bg-[#172338]" />
-
+              {/* Vertical Stepper List (Completed/Live Locked, Upcoming Editable + Draggable) */}
+              <div className="mt-6 space-y-2 relative">
                 {flattenedItems.map((item, idx) => {
                   const beforeTracking = session.preTrackingItemIds?.includes(item.id);
                   const isCompleted = !beforeTracking && idx < session.activeItemIndex;
                   const isCurrent = idx === session.activeItemIndex;
+                  const isUpcoming = idx > session.activeItemIndex;
                   const isUpNext = idx === session.activeItemIndex + 1;
+                  const isEditingThis = editingUpcomingId === item.id;
 
                   return (
                     <div
                       key={item.id}
-                      onClick={() => {
-                        if (!isCurrent) {
-                          if (window.confirm(`Jump directly to segment "${item.name}"?`)) {
-                            TimerEngine.jumpToSegment(idx);
-                          }
+                      draggable={isUpcoming && !isEditingThis}
+                      onDragStart={() => setDraggedUpcomingId(item.id)}
+                      onDragOver={(e) => {
+                        if (isUpcoming && draggedUpcomingId && draggedUpcomingId !== item.id) {
+                          e.preventDefault();
                         }
                       }}
-                      className={`relative flex items-center justify-between p-3 rounded-xl transition-all cursor-pointer ${isCurrent
-                          ? 'bg-[#0E1B33] border border-blue-500/40 shadow-[0_0_15px_rgba(37,99,235,0.15)]'
-                          : 'hover:bg-[#111C31]/60'
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (isUpcoming && draggedUpcomingId && draggedUpcomingId !== item.id) {
+                          try { TimerEngine.reorderUpcomingItemsInline(draggedUpcomingId, item.id); } catch {}
+                        }
+                        setDraggedUpcomingId(null);
+                      }}
+                      onDragEnd={() => setDraggedUpcomingId(null)}
+                      className={`relative rounded-xl transition-all p-3 ${isCurrent
+                          ? 'bg-[#0E1B33] border border-blue-500/50 shadow-[0_0_15px_rgba(37,99,235,0.18)]'
+                          : isUpcoming
+                          ? 'bg-[#0C1526] border border-[#1E2E4A]/80 hover:border-blue-500/40'
+                          : 'bg-[#080F1D]/60 border border-transparent opacity-75'
                         }`}
                     >
-                      {/* Left: Step Indicator Dot + Titles */}
-                      <div className="flex items-center gap-3.5 relative z-10 min-w-0 pr-2">
-                        {/* Stepper Dot */}
-                        {isCompleted ? (
-                          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${idx % 2 === 0 ? 'bg-[#22C55E]' : 'bg-[#2563EB]'}`} />
-                        ) : isCurrent ? (
-                          <div className="w-3.5 h-3.5 rounded-full border-2 border-blue-400 bg-[#060A14] flex items-center justify-center flex-shrink-0 active-ring-pulse">
-                            <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
-                          </div>
-                        ) : (
-                          <span className="w-2.5 h-2.5 rounded-full border border-slate-600 bg-transparent flex-shrink-0" />
-                        )}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 pr-2 flex-1">
+                          {isUpcoming ? (
+                            <span
+                              className="cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 flex-shrink-0"
+                              title="Drag to reorder upcoming activity"
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </span>
+                          ) : isCurrent ? (
+                            <div className="w-3.5 h-3.5 rounded-full border-2 border-blue-400 bg-[#060A14] flex items-center justify-center flex-shrink-0 active-ring-pulse">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                            </div>
+                          ) : (
+                            <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${idx % 2 === 0 ? 'bg-[#22C55E]' : 'bg-[#2563EB]'}`} />
+                          )}
 
-                        {/* Title & Status */}
-                        <div className="min-w-0">
-                          <h3 className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-white' : isCompleted ? 'text-slate-200' : 'text-slate-400'}`}>
-                            {item.name}
-                          </h3>
-                          <div className="text-[9px] font-extrabold uppercase tracking-wider">
-                            {beforeTracking ? (
-                              <span className="text-amber-300">BEFORE TRACKING BEGAN</span>
-                            ) : isCompleted ? (
-                              <span className="text-slate-500">COMPLETED</span>
-                            ) : isCurrent ? (
-                              <span className="text-blue-400 font-bold">LIVE NOW</span>
-                            ) : isUpNext ? (
-                              <span className="text-slate-400">UP NEXT</span>
-                            ) : (
-                              <span className="text-slate-500">UPCOMING</span>
-                            )}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <h3 className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-white' : isCompleted ? 'text-slate-300' : 'text-slate-200'}`}>
+                                {item.name}
+                              </h3>
+                              {(isCurrent || isCompleted) && (
+                                <Lock className="w-3 h-3 text-slate-500 flex-shrink-0" aria-label="Locked while active or completed" />
+                              )}
+                            </div>
+                            <div className="text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-2">
+                              {beforeTracking ? (
+                                <span className="text-amber-300">BEFORE TRACKING</span>
+                              ) : isCompleted ? (
+                                <span className="text-slate-500">COMPLETED · LOCKED</span>
+                              ) : isCurrent ? (
+                                <span className="text-blue-400 font-bold">LIVE NOW · LOCKED</span>
+                              ) : isUpNext ? (
+                                <span className="text-emerald-400">UP NEXT</span>
+                              ) : (
+                                <span className="text-slate-500">UPCOMING</span>
+                              )}
+                              {item.personInCharge && <span className="text-slate-400 normal-case truncate">· {item.personInCharge}</span>}
+                            </div>
                           </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <span className="font-mono text-xs font-bold text-slate-300 mr-1">
+                            {formatSeconds(item.plannedDuration)}
+                          </span>
+
+                          {(isCurrent || isUpcoming) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQuickAddAfterId(item.id);
+                                setQuickAddTitle('');
+                              }}
+                              className="p-1 rounded-lg text-blue-300 hover:bg-blue-600/20 border border-blue-500/20"
+                              title="Insert next activity directly below this one"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {isUpcoming && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingUpcomingId(isEditingThis ? null : item.id);
+                                  setEditingUpcomingTitle(item.name);
+                                  setEditingUpcomingDuration(durationInput(item.plannedDuration));
+                                  setEditingUpcomingAnchor(item.personInCharge || '');
+                                }}
+                                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+                                title="Edit upcoming activity"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => TimerEngine.removeUpcomingItemInline(item.id)}
+                                className="p-1 rounded-lg text-slate-500 hover:text-red-400"
+                                title="Remove upcoming activity"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      {/* Right Duration Badge */}
-                      <div className="font-mono text-xs font-semibold text-slate-400 flex-shrink-0">
-                        {formatSeconds(item.plannedDuration)}
-                      </div>
+                      {isEditingThis && isUpcoming && (
+                        <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-2 text-xs">
+                          <div className="grid grid-cols-[1fr_74px] gap-1.5">
+                            <input
+                              type="text"
+                              value={editingUpcomingTitle}
+                              onChange={e => setEditingUpcomingTitle(e.target.value)}
+                              className="rounded-lg border border-[#1E2E4A] bg-[#060A14] px-2.5 py-1.5 text-xs font-bold text-white"
+                              placeholder="Activity title"
+                            />
+                            <input
+                              type="text"
+                              value={editingUpcomingDuration}
+                              onChange={e => setEditingUpcomingDuration(e.target.value)}
+                              className="rounded-lg border border-[#1E2E4A] bg-[#060A14] px-2 py-1.5 text-xs font-mono text-center text-white"
+                              placeholder="10:00"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingUpcomingAnchor}
+                              onChange={e => setEditingUpcomingAnchor(e.target.value)}
+                              className="flex-1 rounded-lg border border-[#1E2E4A] bg-[#060A14] px-2.5 py-1 text-xs text-slate-200"
+                              placeholder="Anchor (optional)"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  const secs = parseDurationInput(editingUpcomingDuration);
+                                  TimerEngine.updateUpcomingItemInline(item.id, {
+                                    name: editingUpcomingTitle,
+                                    durationSeconds: secs,
+                                    personInCharge: editingUpcomingAnchor
+                                  });
+                                  setEditingUpcomingId(null);
+                                  setQuickAddError('');
+                                } catch (err) {
+                                  setQuickAddError((err as Error).message);
+                                }
+                              }}
+                              className="rounded-lg bg-blue-600 hover:bg-blue-500 px-2.5 py-1 text-[11px] font-bold text-white inline-flex items-center gap-1"
+                            >
+                              <Check className="w-3 h-3" /> Save
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
+
+              {/* Quick Inline Add Upcoming Activity Form (Emergency & Live Runs) */}
+              <form onSubmit={handleQuickAddSubmit} className="mt-4 rounded-2xl border border-blue-500/30 bg-[#070E1E] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-blue-300">
+                  <span>
+                    {quickAddAfterId
+                      ? `Insert below "${flattenedItems.find(x => x.id === quickAddAfterId)?.name || 'item'}"`
+                      : 'Add Upcoming Activity Below'}
+                  </span>
+                  {quickAddAfterId && (
+                    <button type="button" onClick={() => setQuickAddAfterId(null)} className="text-slate-400 hover:text-white">
+                      Reset to end
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-[1fr_74px] gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="New upcoming activity title"
+                    value={quickAddTitle}
+                    onChange={e => setQuickAddTitle(e.target.value)}
+                    placeholder="e.g. Choir Ministration..."
+                    className="rounded-lg border border-[#1C2B48] bg-[#050912] px-2.5 py-1.5 text-xs font-bold text-white focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    aria-label="New upcoming activity duration"
+                    value={quickAddDuration}
+                    onChange={e => setQuickAddDuration(e.target.value)}
+                    placeholder="15:00"
+                    className="rounded-lg border border-[#1C2B48] bg-[#050912] px-2 py-1.5 text-xs font-mono text-center text-white focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={quickAddAnchor}
+                    onChange={e => setQuickAddAnchor(e.target.value)}
+                    placeholder="Anchor / Minister (optional)"
+                    className="flex-1 rounded-lg border border-[#1C2B48] bg-[#050912] px-2.5 py-1 text-xs text-slate-300 focus:border-blue-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1.5 text-xs font-black text-white inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+                {quickAddError && <p role="alert" className="text-[11px] font-bold text-red-300">{quickAddError}</p>}
+              </form>
             </div>
 
             {/* Bottom: EVENT PROGRESS (Percentage, Bar, and Elapsed/Remaining) */}

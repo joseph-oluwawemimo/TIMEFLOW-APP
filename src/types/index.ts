@@ -252,6 +252,8 @@ export interface SegmentPerformanceRecord {
   approvalExtraTime?: number; // in seconds, extra time used in approval mode
   extraTimeUsed?: number; // in seconds, total extra time beyond planned duration
   wasApproved?: boolean; // whether completed under approval mode
+  loopGroupId?: string;
+  loopTurnNumber?: number;
 }
 
 export interface AdminOverrideLog {
@@ -322,6 +324,12 @@ export interface ActiveEventSession {
   isFinalHold?: boolean;
   isEmergencyMode?: boolean;
   emergencyAwaitingNext?: boolean;
+  emergencyAwaitingSetup?: boolean;
+  emergencyLoopEnabled?: boolean;
+  emergencyLoopMode?: 'approval' | 'continuous';
+  emergencyLoopDurationSeconds?: number;
+  emergencyLoopGroupId?: string;
+  emergencyLoopTurnNumber?: number;
   emergencyQueuedItems?: ProgrammeItem[];
 }
 
@@ -392,6 +400,10 @@ export interface DisplaySyncMessage {
   eventConcluded?: boolean;
   isEmergencyMode?: boolean;
   emergencyAwaitingNext?: boolean;
+  emergencyAwaitingSetup?: boolean;
+  emergencyLoopEnabled?: boolean;
+  emergencyLoopMode?: 'approval' | 'continuous';
+  emergencyLoopTurnNumber?: number;
 }
 
 export interface UpcomingProgrammeChange {
@@ -454,7 +466,10 @@ export type MobileRemoteActionType =
   | 'PROPOSE_HANDOFF'
   | 'CLAIM_TAKEOVER'
   | 'START_EMERGENCY_NEXT'
-  | 'DISMISS_END_HOLD';
+  | 'DISMISS_END_HOLD'
+  | 'TOGGLE_EMERGENCY_LOOP'
+  | 'ADVANCE_EMERGENCY_LOOP'
+  | 'COMPLETE_EVENT';
 
 export interface RemoteCommandMessage {
   type: 'REMOTE_COMMAND';

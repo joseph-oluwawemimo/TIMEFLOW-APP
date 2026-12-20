@@ -22,6 +22,7 @@ import { AlertSettings, HotkeyConfig, VoiceProfileType, LowerThirdPreset } from 
 import { StorageService } from '../../services/storage';
 import { SpeechEngine } from '../../services/speechEngine';
 import { TimerEngine } from '../../services/timerEngine';
+import { parseTransferPayload, resolveAdditiveEventImport } from '../../services/eventBundleTransfer';
 import { DesktopBridge, UpdateStatusData } from '../../services/desktopBridge';
 import { MicrosoftVoiceStatus } from '../voice/MicrosoftVoiceStatus';
 import { PreferredVoicePicker } from '../voice/PreferredVoicePicker';
@@ -146,11 +147,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const reader = new FileReader();
     reader.onload = (event) => {
       const content = event.target?.result as string;
+      try {
+        const parsed = parseTransferPayload(content);
+        if (parsed.kind === 'events') {
+          const res = resolveAdditiveEventImport(parsed.events, StorageService.getEvents(), 'copy');
+          for (const evt of res.addedEvents) StorageService.saveEvent(evt);
+          alert(`Imported ${res.addedEvents.length} event(s) safely alongside your existing database!`);
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Fallback to full database restore attempt below
+      }
       if (StorageService.importBackup(content)) {
-        alert('Data backup successfully restored!');
+        alert('Full database backup successfully restored!');
         window.location.reload();
       } else {
-        alert('Failed to parse backup JSON file.');
+        alert('Failed to parse backup or event JSON file.');
       }
     };
     reader.readAsText(file);
@@ -489,9 +502,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {activeTab === 'data' && (
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-                <h4 className="font-bold text-white text-sm">Local Storage Export & Restore</h4>
+                <h4 className="font-bold text-white text-sm">Local Storage Export &amp; Event / Database Import</h4>
                 <p className="text-slate-400 text-xs">
-                  Export all your saved events, custom templates, audit history, and configuration preferences to a clean JSON file.
+                  Export a full database backup, or restore either a whole backup file or individual/bundled `.timeflow.json` event files (added safely without overwriting unrelated data).
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -500,13 +513,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Export JSON Backup</span>
+                    <span>Export Full Database</span>
                   </button>
 
                   <label className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 border border-white/10 font-bold cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Restore from File</span>
-                    <input type="file" accept=".json" onChange={handleImportBackup} className="hidden" />
+                    <span>Restore Backup or Import Event(s)</span>
+                    <input type="file" accept=".json,.timeflow.json,.timeflowpack.json" onChange={handleImportBackup} className="hidden" />
                   </label>
                 </div>
               </div>

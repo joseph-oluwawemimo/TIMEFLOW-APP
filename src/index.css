@@ -2,14 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@font-face {
-  font-family: 'Craze';
-  src: url('./assets/fonts/Craze.otf') format('opentype');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 @layer base {
   :root {
     color-scheme: dark;
@@ -105,16 +97,29 @@
   transform: translateY(-2px);
 }
 
-/* High-Impact Tabular Numerals & Glows */
+/* Bold Geometric Tabular Numerals & Glows (matches full-width stage display) */
+.font-stage-timer,
 .font-craze-timer {
-  font-family: 'Craze', 'Oswald', Impact, sans-serif;
+  font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "cv02" 1, "cv03" 1, "cv04" 1;
+  letter-spacing: -0.025em;
+}
+
+.tf-timer-tall {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  transform: scaleY(1.18);
+  transform-origin: center;
+  padding-block: 0.08em;
 }
 
 .timer-digits {
-  font-family: 'Craze', 'Oswald', Impact, sans-serif;
+  font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: 0.02em;
+  font-feature-settings: "tnum" 1, "lnum" 1, "cv02" 1, "cv03" 1, "cv04" 1;
+  letter-spacing: -0.025em;
 }
 
 .glow-blue { 
@@ -224,7 +229,7 @@
 .tf-button { padding: .65rem .9rem; border: 1px solid #334155; border-radius: .7rem; background: #17253f; color: #f1f5f9; font-size: .85rem; font-weight: 700; }
 .tf-button:hover { background: #22385e; }
 .tf-button:disabled { opacity: .45; cursor: not-allowed; }
-.tf-display [data-tf-timer] { font-size: max(12px, min(calc(var(--tf-timer-base) * var(--tf-timer-scale)), var(--tf-timer-max-height), calc(var(--tf-timer-max-width) / var(--tf-digit-count) / .61))) !important; font-weight: var(--tf-timer-weight) !important; white-space: nowrap; line-height: 1 !important; }
+.tf-display [data-tf-timer] { font-size: max(12px, min(calc(var(--tf-timer-base) * var(--tf-timer-scale)), var(--tf-timer-max-height), calc(var(--tf-timer-max-width) / var(--tf-digit-count) / .56))) !important; font-weight: var(--tf-timer-weight) !important; white-space: nowrap; line-height: 0.9 !important; }
 .tf-display [data-tf-title] { font-size: max(12px, min(calc(var(--tf-title-base) * var(--tf-title-scale)), 10vw)) !important; overflow-wrap: anywhere; max-width: 90vw; line-height: 1.12 !important; }
 .tf-display [data-tf-event-title] { font-size: max(10px, min(calc(var(--tf-event-base) * var(--tf-event-scale)), 5vw)) !important; overflow-wrap: anywhere; }
 /* The phone timer fills the display in landscape. Portrait devices rotate the

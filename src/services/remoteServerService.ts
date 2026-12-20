@@ -157,6 +157,18 @@ class RemoteServerService {
       case 'APPLY_REBALANCE': TimerEngine.applyDeadlineRebalance(p?.useLatest === true, item?.id, session.controlRevision || 0); break;
       case 'SHIFT_TARGET': TimerEngine.shiftTarget(p?.timestamp); break;
       case 'SET_SCHEDULE_MODE': TimerEngine.setScheduleMode(p); break;
+      case 'TOGGLE_EMERGENCY_LOOP':
+        TimerEngine.configureEmergencyLoop({
+          enabled: p?.enabled !== undefined ? Boolean(p.enabled) : !session.emergencyLoopEnabled,
+          mode: p?.mode === 'continuous' || p?.mode === 'approval' ? p.mode : (session.emergencyLoopMode || 'approval')
+        });
+        break;
+      case 'ADVANCE_EMERGENCY_LOOP':
+        TimerEngine.advanceEmergencyLoopTurn();
+        break;
+      case 'COMPLETE_EVENT':
+        TimerEngine.completeEvent();
+        break;
       default: throw new Error('Unsupported phone action.');
     }
     TimerEngine.logRemoteAction(command.clientName || 'Paired phone', `applied ${command.action}`);

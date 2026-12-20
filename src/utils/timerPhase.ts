@@ -68,7 +68,7 @@ export function deriveTimerDisplayPhase(input: TimerPhaseInput): DerivedTimerDis
     const pausedDigits = graceRemainingSeconds > 0 && remainingSeconds <= 0
       ? formatSeconds(graceRemainingSeconds)
       : remainingSeconds < 0
-      ? `+${formatSeconds(rawOvertime)}`
+      ? `-${formatSeconds(rawOvertime)}`
       : formatSeconds(Math.max(0, remainingSeconds));
     return {
       phase: 'PAUSED',
@@ -120,7 +120,7 @@ export function deriveTimerDisplayPhase(input: TimerPhaseInput): DerivedTimerDis
 
     // Approval mode:
     // Stage 1: First 5 seconds at real time up -> smooth blinking TIME UP
-    // Stage 2: After 5 seconds -> thick red blinking EXTRA TIME (+00:01, +00:02...) + blinking danger icon
+    // Stage 2: After 5 seconds -> thick red blinking EXTRA TIME (-00:01, -00:02...) + blinking danger icon
     if (rawOvertime <= timeUpHoldTargetSeconds) {
       return {
         phase: 'TIME_UP_BLINK',
@@ -137,8 +137,8 @@ export function deriveTimerDisplayPhase(input: TimerPhaseInput): DerivedTimerDis
     return {
       phase: 'EXTRA_TIME_BLINK',
       headline: 'EXTRA TIME USED',
-      subHeadline: `USING EXTRA TIME (+${formatSeconds(rawOvertime)} TOTAL)`,
-      digits: `+${formatSeconds(extraSeconds)}`,
+      subHeadline: `USING EXTRA TIME (-${formatSeconds(rawOvertime)} TOTAL)`,
+      digits: `-${formatSeconds(extraSeconds)}`,
       extraSeconds,
       totalOvertimeSeconds: rawOvertime,
       shouldBlink: true,

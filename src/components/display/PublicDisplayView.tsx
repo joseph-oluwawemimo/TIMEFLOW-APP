@@ -88,16 +88,19 @@ export const PublicDisplayView: React.FC = () => {
   const isGrace = derived.phase === 'GRACE';
   const isWarning = derived.phase === 'TIME_UP_IN';
   const isFinalMinute = remainingSeconds > 0 && remainingSeconds <= 60;
+  const isLiveCountdown = derived.phase === 'COUNTDOWN' && timerStatus !== 'UPCOMING' && !displayState.isPaused;
 
   return (
-    <div className={`min-h-screen flex flex-col justify-between p-6 sm:p-12 select-none transition-colors duration-500 ${
+    <div className={`min-h-screen flex flex-col justify-between p-6 sm:p-10 select-none transition-colors duration-300 ${
       isTimeUp
-        ? 'bg-[#180505] text-red-50'
+        ? 'bg-[#1A0404] text-red-50'
         : isGrace
-        ? 'bg-[#1c1507] text-[#F5B942]'
+        ? 'bg-[#181104] text-[#F5B942]'
         : isWarning
-        ? 'bg-[#1a1205] text-amber-50'
-        : 'bg-[#0B1220] text-slate-100'
+        ? 'bg-[#161004] text-amber-50'
+        : isLiveCountdown
+        ? 'bg-[#021A42] text-white'
+        : 'bg-black text-slate-100'
     }`}>
       {/* Top Stage Header */}
       <div className="flex items-center justify-between border-b border-white/10 pb-4">

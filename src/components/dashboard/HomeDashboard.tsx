@@ -20,6 +20,8 @@ import { calculateTotalPlannedSeconds, countTotalSegments } from '../../utils/tr
 import { ConfirmModal } from '../common/ConfirmModal';
 import { brandIcon } from '../../assets/branding';
 import { EmergencyTimerModal } from '../live/EmergencyTimerModal';
+import { SmartProgrammeImportModal } from '../builder/SmartProgrammeImportModal';
+import { ProgrammeExportModal } from '../programme/ProgrammeExportModal';
 
 interface HomeDashboardProps {
   onStartEvent: (event: EventModel) => void;
@@ -47,6 +49,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   // In-app confirmation modal states
   const [isDiscardModalOpen, setIsDiscardModalOpen] = useState(false);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
+  const [isSmartImportOpen, setIsSmartImportOpen] = useState(false);
+  const [exportEvent, setExportEvent] = useState<EventModel | null>(null);
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
 
   const loadData = () => {
@@ -149,12 +153,24 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               </button>
 
               <button
-                onClick={() => setIsEmergencyModalOpen(true)}
+                onClick={() => {
+                  TimerEngine.openEmergencyStandby(0);
+                  onGoToLive();
+                }}
                 className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500 hover:bg-amber-400 px-5 py-3.5 text-sm font-black text-black shadow-[0_0_22px_rgba(245,158,11,0.35)] transition-all transform hover:scale-[1.02]"
-                title="Start an on-the-fly live event immediately and assign time per activity as you go"
+                title="Open instant 00:00 emergency timer with arrow keys, Spacebar start, and Loop mode"
               >
                 <Zap className="h-4 w-4 fill-current" />
                 <span>Emergency Timer</span>
+              </button>
+
+              <button
+                onClick={() => setIsSmartImportOpen(true)}
+                className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-600/20 hover:bg-indigo-600/30 px-4 py-3.5 text-sm font-bold text-indigo-200 transition-all"
+                title="Copy AI Prompt or paste raw event notes offline"
+              >
+                <Sparkles className="h-4 w-4 text-indigo-300" />
+                <span>AI Prompt / Paste</span>
               </button>
 
               {onOpenEventManager && (
@@ -525,6 +541,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           onGoToLive();
         }}
       />
+
+      <SmartProgrammeImportModal
+        isOpen={isSmartImportOpen}
+        onClose={() => setIsSmartImportOpen(false)}
+        onSavedOnly={() => loadData()}
+        onSavedAndExportImage={(evt) => {
+          loadData();
+          setExportEvent(evt);
+        }}
+        onSavedAndEditInBuilder={(evt) => {
+          loadData();
+          onEditEvent(evt);
+        }}
+      />
+
+      {exportEvent && <ProgrammeExportModal event={exportEvent} onClose={() => setExportEvent(null)} />}
     </div>
   );
 };

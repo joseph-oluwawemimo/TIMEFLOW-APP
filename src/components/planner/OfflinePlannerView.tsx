@@ -12,6 +12,9 @@ import { MobileLiveHostView } from '../remote/MobileLiveHostView';
 import { MobileRemoteControllerView } from '../remote/MobileRemoteControllerView';
 import { AppUpdateBanner } from '../common/AppUpdateBanner';
 import { EmergencyTimerModal } from '../live/EmergencyTimerModal';
+import { MobileStandaloneTimerStudio } from '../mobile/MobileStandaloneTimerStudio';
+import { XenderPhoneConnectCard } from '../remote/XenderPhoneConnectCard';
+import { Clock, ListChecks, History, Wifi } from 'lucide-react';
 
 function blankProgramme(): EventModel {
   const now = new Date().toISOString();
@@ -27,7 +30,7 @@ function blankProgramme(): EventModel {
 }
 
 export function OfflinePlannerView() {
-  const [activeTab, setActiveTab] = useState<'programmes' | 'reports'>('programmes');
+  const [activeTab, setActiveTab] = useState<'studio' | 'programmes' | 'reports' | 'connect'>('studio');
   const [programmes, setProgrammes] = useState<EventModel[]>([]);
   const [history, setHistory] = useState<EventRecord[]>([]);
   const [error, setError] = useState('');
@@ -137,9 +140,17 @@ export function OfflinePlannerView() {
     }
   };
 
-  // If transitioned from phone live host to laptop remote controller
+  // If transitioned from phone live host OR paired via Connect tab to laptop remote controller
   if (remoteModeToken) {
-    return <MobileRemoteControllerView />;
+    return (
+      <MobileRemoteControllerView
+        onBackToStandalone={() => {
+          sessionStorage.removeItem('timeflow_phone_access_v2');
+          setRemoteModeToken(null);
+          setActiveTab('studio');
+        }}
+      />
+    );
   }
 
   // If live event is currently running on this phone
@@ -159,43 +170,79 @@ export function OfflinePlannerView() {
     );
   }
 
+  if (activeTab === 'connect') {
+    return (
+      <XenderPhoneConnectCard
+        onBack={() => setActiveTab('studio')}
+        onPaired={(newToken) => {
+          sessionStorage.setItem('timeflow_phone_access_v2', newToken);
+          setRemoteModeToken(newToken);
+        }}
+      />
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-[#07101f] px-4 py-6 text-white select-none">
-      <div className="mx-auto max-w-3xl space-y-6">
+    <main className="min-h-screen bg-[#07101f] px-4 py-6 text-white select-none pb-20">
+      <div className="mx-auto max-w-3xl space-y-5">
         <AppUpdateBanner compact />
         <header className="rounded-3xl border border-blue-500/30 bg-[#101d34] p-5 shadow-xl">
-          <p className="text-xs font-bold uppercase tracking-widest text-blue-300">TimeFlow · Mobile Manager</p>
-          <h1 className="mt-2 text-3xl font-black">Event Planner & Controller</h1>
-          <p className="mt-2 text-sm text-slate-300">
-            Plan without internet or laptop. When ready, propose to laptop for approval or start live on this phone.
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-blue-300">TimeFlow · Mobile Studio</p>
+              <h1 className="mt-1 text-2xl sm:text-3xl font-black">Standalone Timer & Manager</h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('connect')}
+              className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-xs font-black uppercase tracking-wider text-white shadow-lg inline-flex items-center gap-1.5"
+            >
+              <Wifi className="w-3.5 h-3.5" />
+              <span>Connect Laptop</span>
+            </button>
+          </div>
+          <p className="mt-2 text-xs sm:text-sm text-slate-300">
+            Standalone Countdown, Stopwatch, Daily Goals, Offline Event Builder, and Xender-style Laptop Connect.
           </p>
 
-          <div className="mt-4 flex gap-2 border-t border-slate-700 pt-3">
+          <div className="mt-4 grid grid-cols-4 gap-1.5 border-t border-slate-700 pt-3">
+            <button
+              onClick={() => setActiveTab('studio')}
+              className={`rounded-xl py-2 px-2 text-xs font-bold inline-flex items-center justify-center gap-1 ${activeTab === 'studio' ? 'bg-blue-600 text-white shadow' : 'bg-slate-800/80 text-slate-300'}`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Timer</span>
+            </button>
             <button
               onClick={() => setActiveTab('programmes')}
-              className={`tf-button !text-xs font-bold ${activeTab === 'programmes' ? '!bg-blue-600 text-white' : '!bg-slate-800 text-slate-300'}`}
+              className={`rounded-xl py-2 px-2 text-xs font-bold inline-flex items-center justify-center gap-1 ${activeTab === 'programmes' ? 'bg-blue-600 text-white shadow' : 'bg-slate-800/80 text-slate-300'}`}
             >
-              My Programmes ({programmes.length})
+              <ListChecks className="w-3.5 h-3.5" />
+              <span>Events ({programmes.length})</span>
             </button>
             <button
               onClick={() => setActiveTab('reports')}
-              className={`tf-button !text-xs font-bold ${activeTab === 'reports' ? '!bg-blue-600 text-white' : '!bg-slate-800 text-slate-300'}`}
+              className={`rounded-xl py-2 px-2 text-xs font-bold inline-flex items-center justify-center gap-1 ${activeTab === 'reports' ? 'bg-blue-600 text-white shadow' : 'bg-slate-800/80 text-slate-300'}`}
             >
-              Past Event Reports ({history.length})
+              <History className="w-3.5 h-3.5" />
+              <span>Reports ({history.length})</span>
             </button>
-            <a
-              href="/?remote=1"
-              className="tf-button !text-xs !bg-slate-800 text-blue-300 ml-auto"
+            <button
+              onClick={() => setActiveTab('connect')}
+              className="rounded-xl py-2 px-2 text-xs font-bold bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 inline-flex items-center justify-center gap-1"
             >
-              Connect as Remote &rarr;
-            </a>
+              <Wifi className="w-3.5 h-3.5" />
+              <span>Connect</span>
+            </button>
           </div>
         </header>
 
         {error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}
         {message && <p role="status" className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 text-sm text-emerald-200">{message}</p>}
 
-        {activeTab === 'programmes' ? (
+        {activeTab === 'studio' ? (
+          <MobileStandaloneTimerStudio />
+        ) : activeTab === 'programmes' ? (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-3">
               <button className="tf-button !bg-blue-600 font-bold" onClick={() => setEditing(blankProgramme())}>

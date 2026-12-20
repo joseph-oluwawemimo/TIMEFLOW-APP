@@ -242,6 +242,12 @@ class TimerEngineService {
       isFinalHold: Boolean(session.isFinalHold),
       isEmergencyMode: Boolean(session.isEmergencyMode),
       emergencyAwaitingNext: Boolean(session.emergencyAwaitingNext),
+      emergencyAwaitingSetup: Boolean(session.emergencyAwaitingSetup),
+      emergencyLoopEnabled: Boolean(session.emergencyLoopEnabled),
+      emergencyLoopMode: session.emergencyLoopMode || 'approval',
+      emergencyLoopDurationSeconds: session.emergencyLoopDurationSeconds,
+      emergencyLoopGroupId: session.emergencyLoopGroupId,
+      emergencyLoopTurnNumber: session.emergencyLoopTurnNumber,
       emergencyQueuedItems: Array.isArray(session.emergencyQueuedItems) ? session.emergencyQueuedItems : undefined
     };
     this.flattenedItems = flattenProgrammeTree(this.session.items);
@@ -394,7 +400,14 @@ class TimerEngineService {
       }
     }
 
-    const holdTarget = this.session.timeUpHoldTargetSeconds ?? (this.settings.continuousTimeUpHoldSeconds ?? 5);
+    const isImmediateEmergencyLoop = Boolean(
+      this.session.isEmergencyMode &&
+      this.session.emergencyLoopEnabled &&
+      this.session.emergencyLoopMode === 'continuous'
+    );
+    const holdTarget = isImmediateEmergencyLoop
+      ? 0
+      : (this.session.timeUpHoldTargetSeconds ?? (this.settings.continuousTimeUpHoldSeconds ?? 5));
     if (
       this.session.runMode === 'continuous' &&
       this.hasCurrentSegmentEnded() &&
@@ -686,9 +699,141 @@ class TimerEngineService {
     this.notify();
   }
 
+  public addUpcomingActivityInline(input: { afterItemId?: string; name: string; durationSeconds: number; personInCharge?: string }): void {
+    const session = this.requireLiveSession();
+    const name = input.name?.trim();
+    if (!name || name.length > 160) throw new Error('Activity title must be 1–160 characters.');
+    if (!Number.isInteger(input.durationSeconds) || input.durationSeconds < 1 || input.durationSeconds > 86400) {
+      throw new Error('Duration must be between 1 second and 24 hours.');
+    }
+    const newItem: ProgrammeItem = {
+      id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'segment',
+      name,
+      plannedDuration: input.durationSeconds,
+      sourcePlannedDuration: input.durationSeconds,
+      personInCharge: input.personInCharge?.trim() || undefined,
+      isFlexible: true,
+      warningThreshold: 0
+    };
+    const currentId = this.getCurrentItem()?.id;
+    const anchorId = input.afterItemId;
+    if (anchorId) {
+      const anchorRootIdx = session.items.findIndex(item => item.id === anchorId);
+      const currentRootIdx = currentId ? session.items.findIndex(item => item.id === currentId) : -1;
+      if (anchorRootIdx >= 0 && anchorRootIdx >= currentRootIdx) {
+        session.items.splice(anchorRootIdx + 1, 0, newItem);
+      } else {
+        // Fallback: if anchor is nested or unavailable, append safely after current or at end
+        try {
+          this.insertLiveActivity({ anchorId, position: 'after', name, durationSeconds: input.durationSeconds, personInCharge: input.personInCharge, extendGroup: true });
+          return;
+        } catch {
+          session.items.push(newItem);
+        }
+      }
+    } else {
+      session.items.push(newItem);
+    }
+    this.flattenedItems = flattenProgrammeTree(session.items);
+    if (currentId) {
+      session.activeItemIndex = Math.max(0, this.flattenedItems.findIndex(item => item.id === currentId));
+      session.activeItemPath = [session.activeItemIndex];
+    }
+    this.recordOverride('Add Upcoming Activity', `Added "${name}" (${input.durationSeconds}s) below schedule.`);
+    this.notify();
+  }
+
+  public updateUpcomingItemInline(itemId: string, patch: { name?: string; durationSeconds?: number; personInCharge?: string }): void {
+    const session = this.requireLiveSession();
+    const targetFlatIdx = this.flattenedItems.findIndex(item => item.id === itemId);
+    if (targetFlatIdx <= session.activeItemIndex) {
+      throw new Error('Completed and currently live activities are locked and cannot be edited here.');
+    }
+    const visit = (items: ProgrammeItem[]): boolean => {
+      for (const item of items) {
+        if (item.id === itemId) {
+          if (patch.name !== undefined) {
+            const clean = patch.name.trim();
+            if (!clean || clean.length > 160) throw new Error('Activity title must be 1–160 characters.');
+            item.name = clean;
+          }
+          if (patch.durationSeconds !== undefined) {
+            if (!Number.isInteger(patch.durationSeconds) || patch.durationSeconds < 1 || patch.durationSeconds > 86400) {
+              throw new Error('Duration must be between 00:01 and 24 hours.');
+            }
+            item.plannedDuration = patch.durationSeconds;
+            item.sourcePlannedDuration ??= patch.durationSeconds;
+          }
+          if (patch.personInCharge !== undefined) {
+            item.personInCharge = patch.personInCharge.trim().slice(0, 120) || undefined;
+          }
+          return true;
+        }
+        if (item.children && visit(item.children)) return true;
+      }
+      return false;
+    };
+    if (!visit(session.items)) throw new Error('Upcoming activity not found.');
+    this.flattenedItems = flattenProgrammeTree(session.items);
+    this.recordOverride('Edit Upcoming Activity', `Updated upcoming item inline.`);
+    this.notify();
+  }
+
+  public removeUpcomingItemInline(itemId: string): void {
+    const session = this.requireLiveSession();
+    const targetFlatIdx = this.flattenedItems.findIndex(item => item.id === itemId);
+    if (targetFlatIdx <= session.activeItemIndex) {
+      throw new Error('Completed and currently live activities are locked.');
+    }
+    const filterItems = (items: ProgrammeItem[]): ProgrammeItem[] =>
+      items
+        .filter(it => it.id !== itemId)
+        .map(it => (it.children ? { ...it, children: filterItems(it.children) } : it));
+    session.items = filterItems(session.items);
+    this.flattenedItems = flattenProgrammeTree(session.items);
+    this.recordOverride('Remove Upcoming Activity', `Removed upcoming item.`);
+    this.notify();
+  }
+
+  public reorderUpcomingItemsInline(fromId: string, toId: string): void {
+    const session = this.requireLiveSession();
+    if (fromId === toId) return;
+    const flatFrom = this.flattenedItems.findIndex(item => item.id === fromId);
+    const flatTo = this.flattenedItems.findIndex(item => item.id === toId);
+    if (flatFrom <= session.activeItemIndex || flatTo <= session.activeItemIndex) {
+      throw new Error('Completed and currently live activities are locked.');
+    }
+    const fromIdx = session.items.findIndex(it => it.id === fromId);
+    const toIdx = session.items.findIndex(it => it.id === toId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      const [moved] = session.items.splice(fromIdx, 1);
+      session.items.splice(toIdx, 0, moved);
+      this.flattenedItems = flattenProgrammeTree(session.items);
+      this.recordOverride('Reorder Upcoming Activities', `Moved "${moved.name}".`);
+      this.notify();
+    }
+  }
+
   public completeEvent(): void {
     if (!this.session || this.session.status === 'COMPLETED') return;
-    this.recordSegmentCompletion('completed');
+    const current = this.getCurrentItem();
+    const isUnstartedEmergencyStandby = Boolean(
+      this.session.isEmergencyMode &&
+      this.session.emergencyAwaitingSetup &&
+      this.session.itemElapsedSeconds === 0 &&
+      current &&
+      current.plannedDuration === 0
+    );
+    if (isUnstartedEmergencyStandby) {
+      if (this.session.completedSegmentRecords.length > 0) {
+        this.session.items.splice(this.session.activeItemIndex, 1);
+        this.flattenedItems = flattenProgrammeTree(this.session.items);
+        this.session.activeItemIndex = Math.max(0, this.flattenedItems.length - 1);
+      }
+    } else {
+      this.recordSegmentCompletion('completed');
+    }
     this.finalizeEvent(true);
   }
 
@@ -732,9 +877,224 @@ class TimerEngineService {
     );
     session.isEmergencyMode = true;
     session.emergencyAwaitingNext = false;
+    session.emergencyAwaitingSetup = false;
+    session.emergencyLoopEnabled = false;
+    session.emergencyLoopMode = 'approval';
+    session.emergencyLoopDurationSeconds = input.durationSeconds;
     session.emergencyQueuedItems = Array.isArray(input.queuedItems) ? structuredClone(input.queuedItems) : [];
     this.startEvent();
     return session;
+  }
+
+  public openEmergencyStandby(presetSeconds = 0): ActiveEventSession {
+    const cleanSeconds = Math.max(0, Math.min(86400, Math.floor(presetSeconds)));
+    const firstItem: ProgrammeItem = {
+      id: `emg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'segment',
+      name: 'Live Session',
+      plannedDuration: cleanSeconds,
+      sourcePlannedDuration: cleanSeconds,
+      isFlexible: true,
+      warningThreshold: 0
+    };
+    const dateKey = new Date().toISOString().slice(0, 10);
+    const session = this.initEvent(
+      `emergency-${Date.now()}`,
+      'Emergency Live Event',
+      dateKey,
+      [firstItem],
+      'approval',
+      'bell_only',
+      this.settings.bellTone ?? 'timeflow_hand_bell',
+      'tts'
+    );
+    session.status = 'PAUSED';
+    session.isPaused = true;
+    session.isEmergencyMode = true;
+    session.emergencyAwaitingSetup = true;
+    session.emergencyAwaitingNext = false;
+    session.emergencyLoopEnabled = false;
+    session.emergencyLoopMode = 'approval';
+    session.emergencyLoopDurationSeconds = cleanSeconds;
+    session.emergencyLoopTurnNumber = 1;
+    session.emergencyQueuedItems = [];
+    this.stopInterval();
+    this.notify();
+    return session;
+  }
+
+  public setEmergencySetupDuration(seconds: number): void {
+    const session = this.requireLiveSession();
+    if (!session.isEmergencyMode) throw new Error('Emergency mode is not active.');
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 86400) {
+      throw new Error('Duration must be between 00:00 and 24 hours.');
+    }
+    const current = this.getCurrentItem();
+    if (!current) return;
+    current.plannedDuration = seconds;
+    current.sourcePlannedDuration = seconds;
+    const rawItem = session.items[session.activeItemIndex];
+    if (rawItem) {
+      rawItem.plannedDuration = seconds;
+      rawItem.sourcePlannedDuration = seconds;
+    }
+    session.itemElapsedSeconds = 0;
+    session.itemGraceGrantedSeconds = 0;
+    session.itemGraceElapsedSeconds = 0;
+    session.emergencyLoopDurationSeconds = seconds;
+    this.resetTimeUpAnnouncement(true);
+    this.notify();
+  }
+
+  public startEmergencySetupCountdown(): void {
+    const session = this.requireLiveSession();
+    const current = this.getCurrentItem();
+    if (!current || current.plannedDuration <= 0) {
+      throw new Error('Set at least 00:01 before starting the countdown.');
+    }
+    session.emergencyAwaitingSetup = false;
+    session.isPaused = false;
+    session.status = 'ACTIVE';
+    session.startedAtTimestamp ??= Date.now();
+    session.itemStartedAtTimestamp = Date.now();
+    session.lastTickTimestamp = Date.now();
+    if (!session.emergencyLoopDurationSeconds || session.emergencyLoopDurationSeconds <= 0) {
+      session.emergencyLoopDurationSeconds = current.plannedDuration;
+    }
+    this.resetTimeUpAnnouncement(true);
+    this.startInterval();
+    this.notify();
+  }
+
+  public updateEmergencyMetadata(input: { eventName?: string; segmentName?: string; personInCharge?: string }): void {
+    const session = this.requireLiveSession();
+    if (input.eventName !== undefined) {
+      session.eventName = input.eventName.slice(0, 160);
+    }
+    const current = this.getCurrentItem();
+    if (current) {
+      if (input.segmentName !== undefined) {
+        const clean = input.segmentName.slice(0, 160);
+        current.name = clean;
+        const raw = session.items[session.activeItemIndex];
+        if (raw) raw.name = clean;
+      }
+      if (input.personInCharge !== undefined) {
+        const cleanPerson = input.personInCharge.trim().slice(0, 120) || undefined;
+        current.personInCharge = cleanPerson;
+        const raw = session.items[session.activeItemIndex];
+        if (raw) raw.personInCharge = cleanPerson;
+      }
+    }
+    this.notify();
+  }
+
+  public configureEmergencyLoop(input: { enabled: boolean; mode?: 'approval' | 'continuous' }): void {
+    const session = this.requireLiveSession();
+    const current = this.getCurrentItem();
+    const nextMode = input.mode ?? session.emergencyLoopMode ?? 'approval';
+    const turningOn = input.enabled && !session.emergencyLoopEnabled;
+    session.emergencyLoopEnabled = input.enabled;
+    session.emergencyLoopMode = nextMode;
+    if (input.enabled) {
+      if (turningOn || !session.emergencyLoopGroupId) {
+        session.emergencyLoopGroupId = `loop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        session.emergencyLoopTurnNumber = session.emergencyLoopTurnNumber || 1;
+      }
+      if (!session.emergencyLoopDurationSeconds || session.emergencyLoopDurationSeconds <= 0) {
+        session.emergencyLoopDurationSeconds = current?.plannedDuration || 60;
+      }
+      session.runMode = nextMode === 'continuous' ? 'continuous' : 'approval';
+    } else {
+      session.runMode = 'approval';
+    }
+    this.notify();
+  }
+
+  public advanceEmergencyLoopTurn(): void {
+    const session = this.requireLiveSession();
+    if (!session.isEmergencyMode || !session.emergencyLoopEnabled) return;
+    const current = this.getCurrentItem();
+    const baseName = current?.name?.trim() || 'Looped Session';
+    const loopDuration = session.emergencyLoopDurationSeconds && session.emergencyLoopDurationSeconds > 0
+      ? session.emergencyLoopDurationSeconds
+      : (current?.sourcePlannedDuration ?? current?.plannedDuration ?? 60);
+
+    if (current && (!session.emergencyAwaitingSetup || session.itemElapsedSeconds > 0)) {
+      this.recordSegmentCompletion('completed');
+    }
+
+    const nextTurn = (session.emergencyLoopTurnNumber || 1) + 1;
+    session.emergencyLoopTurnNumber = nextTurn;
+
+    const nextItem: ProgrammeItem = {
+      id: `emg-loop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'segment',
+      name: baseName,
+      plannedDuration: loopDuration,
+      sourcePlannedDuration: loopDuration,
+      personInCharge: current?.personInCharge,
+      isFlexible: true,
+      warningThreshold: 0
+    };
+
+    const insertIdx = session.activeItemIndex + 1;
+    session.items.splice(insertIdx, 0, nextItem);
+    this.flattenedItems = flattenProgrammeTree(session.items);
+
+    session.activeItemIndex = insertIdx;
+    session.activeItemPath = [insertIdx];
+    session.currentPreTrackingSeconds = 0;
+    session.itemElapsedSeconds = 0;
+    session.itemGraceGrantedSeconds = 0;
+    session.itemGraceElapsedSeconds = 0;
+    session.itemStartedAtTimestamp = Date.now();
+    session.lastTickTimestamp = Date.now();
+    session.emergencyAwaitingSetup = false;
+    session.isPaused = false;
+    session.status = 'ACTIVE';
+    this.resetTimeUpAnnouncement(true);
+    this.setTransition(`${baseName} (#${nextTurn - 1})`, `${baseName} (#${nextTurn})`);
+    this.recordOverride('Emergency Loop Turn', `Started turn #${nextTurn} of "${baseName}" (${loopDuration}s).`);
+    this.startInterval();
+    this.notify();
+  }
+
+  public prepareNextEmergencySetup(nextName = 'Next Session'): void {
+    const session = this.requireLiveSession();
+    const current = this.getCurrentItem();
+    if (current && !session.emergencyAwaitingSetup && (session.itemElapsedSeconds > 0 || session.status === 'TIME_UP')) {
+      this.recordSegmentCompletion('completed');
+    }
+    this.stopInterval();
+    const nextItem: ProgrammeItem = {
+      id: `emg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'segment',
+      name: nextName.trim() || 'Next Session',
+      plannedDuration: 0,
+      sourcePlannedDuration: 0,
+      isFlexible: true,
+      warningThreshold: 0
+    };
+    const insertIdx = session.activeItemIndex + 1;
+    session.items.splice(insertIdx, 0, nextItem);
+    this.flattenedItems = flattenProgrammeTree(session.items);
+    session.activeItemIndex = insertIdx;
+    session.activeItemPath = [insertIdx];
+    session.currentPreTrackingSeconds = 0;
+    session.itemElapsedSeconds = 0;
+    session.itemGraceGrantedSeconds = 0;
+    session.itemGraceElapsedSeconds = 0;
+    session.isPaused = true;
+    session.status = 'PAUSED';
+    session.emergencyAwaitingSetup = true;
+    session.emergencyLoopEnabled = false;
+    session.emergencyLoopGroupId = undefined;
+    session.emergencyLoopTurnNumber = 1;
+    session.emergencyLoopDurationSeconds = 0;
+    session.runMode = 'approval';
+    this.resetTimeUpAnnouncement(true);
+    this.notify();
   }
 
   public startNextEmergencyActivity(input: {
@@ -784,6 +1144,8 @@ class TimerEngineService {
     session.isPaused = false;
     session.status = 'ACTIVE';
     session.emergencyAwaitingNext = false;
+    session.emergencyAwaitingSetup = false;
+    session.emergencyLoopDurationSeconds = input.durationSeconds;
     this.resetTimeUpAnnouncement(true);
     this.setTransition(previous?.name || 'Previous activity', nextItem.name);
     this.recordOverride('Emergency Next Activity', `Started "${nextItem.name}" (${input.durationSeconds}s).`);
@@ -1241,7 +1603,14 @@ class TimerEngineService {
     const accountedThrough = this.session.lastTickTimestamp;
     let secondsLeft = deltaSeconds;
     let guard = this.flattenedItems.length + 2;
-    const holdTarget = this.session.timeUpHoldTargetSeconds ?? (this.settings.continuousTimeUpHoldSeconds ?? 5);
+    const isImmediateEmergencyLoop = Boolean(
+      this.session.isEmergencyMode &&
+      this.session.emergencyLoopEnabled &&
+      this.session.emergencyLoopMode === 'continuous'
+    );
+    const holdTarget = isImmediateEmergencyLoop
+      ? 0
+      : (this.session.timeUpHoldTargetSeconds ?? (this.settings.continuousTimeUpHoldSeconds ?? 5));
 
     while (this.session && this.session.status !== 'COMPLETED' && guard-- > 0) {
       const current = this.getCurrentItem();
@@ -1296,8 +1665,12 @@ class TimerEngineService {
         }
       }
 
-      this.recordSegmentCompletion('completed');
-      this.advanceToNextSegment();
+      if (this.session.isEmergencyMode && this.session.emergencyLoopEnabled) {
+        this.advanceEmergencyLoopTurn();
+      } else {
+        this.recordSegmentCompletion('completed');
+        this.advanceToNextSegment();
+      }
       if (!this.session || (this.session.status as string) === 'COMPLETED') return;
       this.session.lastTickTimestamp = accountedThrough;
 
@@ -1413,9 +1786,14 @@ class TimerEngineService {
     const extraTimeUsed = Math.max(0, difference);
     const approvalExtraTime = isApprovalMode ? extraTimeUsed : 0;
 
+    const isEmergencyLoop = Boolean(this.session.isEmergencyMode && this.session.emergencyLoopEnabled);
+    const displayName = isEmergencyLoop && !current.name.trim()
+      ? `Looped Session`
+      : current.name.trim() || `Activity #${this.session.completedSegmentRecords.length + 1}`;
+
     const record: SegmentPerformanceRecord = {
       itemId: current.id,
-      name: current.name,
+      name: displayName,
       type: current.type,
       plannedDuration,
       actualDuration,
@@ -1428,7 +1806,9 @@ class TimerEngineService {
       speakerName: current.speaker?.name,
       approvalExtraTime,
       extraTimeUsed,
-      wasApproved: isApprovalMode
+      wasApproved: isApprovalMode,
+      loopGroupId: isEmergencyLoop ? this.session.emergencyLoopGroupId : undefined,
+      loopTurnNumber: isEmergencyLoop ? (this.session.emergencyLoopTurnNumber || 1) : undefined
     };
 
     this.session.completedSegmentRecords.push(record);
@@ -1524,6 +1904,10 @@ class TimerEngineService {
       eventConcluded: Boolean(this.session.isFinalHold || this.session.status === 'COMPLETED'),
       isEmergencyMode: Boolean(this.session.isEmergencyMode),
       emergencyAwaitingNext: Boolean(this.session.emergencyAwaitingNext),
+      emergencyAwaitingSetup: Boolean(this.session.emergencyAwaitingSetup),
+      emergencyLoopEnabled: Boolean(this.session.emergencyLoopEnabled),
+      emergencyLoopMode: this.session.emergencyLoopMode,
+      emergencyLoopTurnNumber: this.session.emergencyLoopTurnNumber,
       broadcastTimestamp: Date.now(),
       hostInstanceId: this.hostInstanceId
     };
